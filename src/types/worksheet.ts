@@ -135,6 +135,13 @@ export interface WorksheetDocument {
   blocks: Block[];
 }
 
+export interface Folder {
+  id: string;
+  name: string;
+  parent_id?: string | null;
+  created_at: string;
+}
+
 export interface WorksheetSummary {
   id: string;
   title: string;
@@ -143,6 +150,7 @@ export interface WorksheetSummary {
   revision: number;
   block_count: number;
   updated_at: string;
+  folder_id?: string | null;
 }
 
 export interface Diagnostic {
