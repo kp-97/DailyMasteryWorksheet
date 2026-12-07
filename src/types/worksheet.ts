@@ -191,6 +191,16 @@ export interface McpConfigInfo {
   claude_desktop_json: string;
 }
 
+export interface McpServerStatus {
+  running: boolean;
+  binary_found: boolean;
+  binary_path: string;
+  endpoint_url: string | null;
+  health_url: string | null;
+  token: string | null;
+  port: number;
+}
+
 export interface AppInfo {
   version: string;
   core_version: string;
