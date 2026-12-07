@@ -398,8 +398,16 @@ fn run_tex_subprocess(
 ) -> Result<(bool, String), String> {
     let mut cmd = Command::new(bin_path);
     cmd.current_dir(work_dir)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
 
     match engine {
         TeXEngine::Tectonic => {
