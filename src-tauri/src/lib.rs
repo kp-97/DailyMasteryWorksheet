@@ -192,10 +192,16 @@ fn get_mcp_config_info() -> McpConfigInfo {
 }
 
 #[tauri::command]
-fn list_worksheets(query: Option<String>) -> Result<Vec<WorksheetSummary>, String> {
+fn list_worksheets(
+    query: Option<String>,
+    subject: Option<String>,
+    tag: Option<String>,
+) -> Result<Vec<WorksheetSummary>, String> {
     let repo = open_repo()?;
-    let trimmed = query.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    repo.list(trimmed, None, None, None)
+    let trimmed_query = query.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let trimmed_subject = subject.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let trimmed_tag = tag.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    repo.list(trimmed_query, trimmed_subject, trimmed_tag, None)
         .map_err(|e| e.to_string())
 }
 
