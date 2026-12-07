@@ -8,7 +8,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/kp-97/DailyMasteryWorksheet"
@@ -16,6 +16,14 @@ repository = "https://github.com/kp-97/DailyMasteryWorksheet"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+schemars = { version = "0.8", features = ["chrono"] }
 thiserror = "2"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "serde"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+dirs = "6"
+regex = "1"
+minijinja = "2"
+sha2 = "0.10"
+tempfile = "3"
+lopdf = "0.34"

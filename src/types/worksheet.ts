@@ -1,0 +1,185 @@
+export type LayoutPreset = "clean_mastery" | "compact_drill" | "exam_sheet";
+export type PaperSize = "a4" | "letter";
+export type ExportMode = "student" | "answer_key_inline" | "answer_key_appendix";
+export type CalloutKind = "tip" | "pitfall";
+export type Difficulty = "foundational" | "standard" | "challenge";
+export type WorkspaceKind = "blank" | "lined" | "grid" | "short_answer" | "none";
+export type DiagramKind = "tikz" | "svg" | "image";
+export type Alignment = "center" | "left" | "right";
+export type DiagnosticSeverity = "error" | "warning";
+
+export interface WorksheetMetadata {
+  title: string;
+  subtitle?: string | null;
+  subject: string;
+  tags: string[];
+  author?: string | null;
+  date?: string | null;
+  show_student_header: boolean;
+  duration?: string | null;
+  instructions?: string | null;
+}
+
+export interface LayoutConfig {
+  preset: LayoutPreset;
+  paper_size: PaperSize;
+  font_size_pt: number;
+  margin_mm: number;
+  accent_color: string;
+  interactive_forms: boolean;
+  print_grayscale_safe: boolean;
+}
+
+export interface SectionBlock {
+  type: "section";
+  id: string;
+  title: string;
+  description?: string | null;
+  page_break_before: boolean;
+}
+
+export interface NotationItem {
+  symbol: string;
+  meaning: string;
+}
+
+export interface DefinitionBlock {
+  type: "definition";
+  id: string;
+  term: string;
+  statement: string;
+  intuition?: string | null;
+  notation: NotationItem[];
+}
+
+export interface Callout {
+  kind: CalloutKind;
+  text: string;
+}
+
+export interface ExplanationBlock {
+  type: "explanation";
+  id: string;
+  title: string;
+  body: string;
+  steps: string[];
+  callout?: Callout | null;
+}
+
+export interface WorkspaceConfig {
+  kind: WorkspaceKind;
+  height_mm?: number | null;
+  lines?: number | null;
+}
+
+export interface QuestionPart {
+  label?: string | null;
+  prompt: string;
+  workspace?: WorkspaceConfig | null;
+}
+
+export interface QuestionBlock {
+  type: "question";
+  id: string;
+  prompt: string;
+  parts: QuestionPart[];
+  difficulty?: Difficulty | null;
+  points?: number | null;
+  workspace?: WorkspaceConfig | null;
+  fillable: boolean;
+}
+
+export interface AnswerBlock {
+  type: "answer";
+  id: string;
+  question_id?: string | null;
+  final_answer: string;
+  steps: string[];
+  notes?: string | null;
+}
+
+export interface DiagramBlock {
+  type: "diagram";
+  id: string;
+  kind: DiagramKind;
+  source: string;
+  caption?: string | null;
+  alt_text?: string | null;
+  width_fraction: number;
+  alignment: Alignment;
+}
+
+export type Block =
+  | SectionBlock
+  | DefinitionBlock
+  | ExplanationBlock
+  | QuestionBlock
+  | AnswerBlock
+  | DiagramBlock;
+
+export type BlockType = Block["type"];
+
+export interface WorksheetDocument {
+  id: string;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  metadata: WorksheetMetadata;
+  layout: LayoutConfig;
+  blocks: Block[];
+}
+
+export interface WorksheetSummary {
+  id: string;
+  title: string;
+  subject: string;
+  tags: string[];
+  revision: number;
+  block_count: number;
+  updated_at: string;
+}
+
+export interface Diagnostic {
+  block_id?: string | null;
+  severity: DiagnosticSeverity;
+  message: string;
+  tex_line?: number | null;
+  hint?: string | null;
+}
+
+export interface CompileResult {
+  ok: boolean;
+  tex_path: string | null;
+  pdf_path: string | null;
+  tex_source: string;
+  page_count: number | null;
+  acroform_field_count: number;
+  engine_used: string | null;
+  cached: boolean;
+  diagnostics: Diagnostic[];
+}
+
+export interface CompiledPreview {
+  result: CompileResult;
+  pdf_base64: string | null;
+}
+
+export interface EngineStatus {
+  available: boolean;
+  engine_name: string | null;
+  engine_path: string | null;
+  cache_warm: boolean;
+}
+
+export interface McpConfigInfo {
+  binary_path: string;
+  data_dir: string;
+  claude_desktop_json: string;
+}
+
+export interface AppInfo {
+  version: string;
+  core_version: string;
+  latex_version: string;
+  repository: string;
+}
