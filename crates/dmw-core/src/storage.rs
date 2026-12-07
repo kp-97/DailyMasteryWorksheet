@@ -1,11 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use thiserror::Error;
 
-use crate::schema::{Block, LayoutConfig, WorksheetDocument, WorksheetMetadata, WorksheetSummary};
+use crate::schema::{
+    Block, Folder, LayoutConfig, WorksheetDocument, WorksheetMetadata, WorksheetSummary,
+};
 
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -17,6 +19,8 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("Worksheet '{0}' not found")]
     NotFound(String),
+    #[error("Folder '{0}' not found")]
+    FolderNotFound(String),
     #[error("Block '{0}' not found in worksheet")]
     BlockNotFound(String),
     #[error("Revision conflict: expected {expected}, found {actual}")]
@@ -56,7 +60,12 @@ impl WorksheetRepository {
     fn init_schema(&self) -> StorageResult<()> {
         let conn = self.connect()?;
         conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS worksheets (
+            "CREATE TABLE IF NOT EXISTS folders (
+                id          TEXT PRIMARY KEY,
+                name        TEXT NOT NULL,
+                created_at  TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS worksheets (
                 id          TEXT PRIMARY KEY,
                 title       TEXT NOT NULL,
                 subject     TEXT NOT NULL DEFAULT '',
@@ -64,11 +73,36 @@ impl WorksheetRepository {
                 revision    INTEGER NOT NULL DEFAULT 1,
                 doc_json    TEXT NOT NULL,
                 created_at  TEXT NOT NULL,
-                updated_at  TEXT NOT NULL
+                updated_at  TEXT NOT NULL,
+                folder_id   TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_worksheets_updated
                 ON worksheets(updated_at DESC);",
         )?;
+
+        let has_folder_id = {
+            let mut stmt = conn.prepare("PRAGMA table_info(worksheets)")?;
+            let mut rows = stmt.query([])?;
+            let mut found = false;
+            while let Some(row) = rows.next()? {
+                let col_name: String = row.get(1)?;
+                if col_name == "folder_id" {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+
+        if !has_folder_id {
+            conn.execute("ALTER TABLE worksheets ADD COLUMN folder_id TEXT", [])?;
+        }
+
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_worksheets_folder ON worksheets(folder_id)",
+            [],
+        )?;
+
         Ok(())
     }
 
@@ -117,8 +151,11 @@ impl WorksheetRepository {
         limit: Option<usize>,
     ) -> StorageResult<Vec<WorksheetSummary>> {
         let conn = self.connect()?;
-        let mut stmt = conn.prepare("SELECT doc_json FROM worksheets ORDER BY updated_at DESC")?;
-        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        let mut stmt =
+            conn.prepare("SELECT doc_json, folder_id FROM worksheets ORDER BY updated_at DESC")?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })?;
 
         let q_lower = query.map(|s| s.to_lowercase());
         let subj_lower = subject.map(|s| s.to_lowercase());
@@ -126,7 +163,7 @@ impl WorksheetRepository {
 
         let mut results = Vec::new();
         for row in rows {
-            let json = row?;
+            let (json, folder_id) = row?;
             let doc: WorksheetDocument = serde_json::from_str(&json)?;
 
             if let Some(q) = &q_lower {
@@ -159,6 +196,7 @@ impl WorksheetRepository {
                 revision: doc.revision,
                 block_count: doc.blocks.len(),
                 updated_at: doc.updated_at,
+                folder_id,
             });
 
             if let Some(lim) = limit {
@@ -339,6 +377,132 @@ impl WorksheetRepository {
             Ok(())
         })
     }
+
+    pub fn list_folders(&self) -> StorageResult<Vec<Folder>> {
+        let conn = self.connect()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, created_at FROM folders ORDER BY name COLLATE NOCASE ASC, created_at ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+
+        let mut folders = Vec::new();
+        for row in rows {
+            let (id, name, created_at_str) = row?;
+            let created_at = DateTime::parse_from_rfc3339(&created_at_str)
+                .map(|dt| dt.with_timezone(&Utc))
+                .unwrap_or_else(|_| Utc::now());
+            folders.push(Folder {
+                id,
+                name,
+                created_at,
+            });
+        }
+        Ok(folders)
+    }
+
+    pub fn create_folder(&self, name: &str) -> StorageResult<Folder> {
+        let conn = self.connect()?;
+        let clean_name = name.trim();
+        let clean_name = if clean_name.is_empty() {
+            "New Folder".to_string()
+        } else {
+            clean_name.to_string()
+        };
+        let folder = Folder {
+            id: format!("fld_{}", uuid::Uuid::new_v4().simple()),
+            name: clean_name,
+            created_at: Utc::now(),
+        };
+        conn.execute(
+            "INSERT INTO folders (id, name, created_at) VALUES (?1, ?2, ?3)",
+            params![folder.id, folder.name, folder.created_at.to_rfc3339()],
+        )?;
+        Ok(folder)
+    }
+
+    pub fn rename_folder(&self, id: &str, name: &str) -> StorageResult<Folder> {
+        let conn = self.connect()?;
+        let clean_name = name.trim();
+        let clean_name = if clean_name.is_empty() {
+            "Untitled Folder".to_string()
+        } else {
+            clean_name.to_string()
+        };
+
+        let affected = conn.execute(
+            "UPDATE folders SET name = ?1 WHERE id = ?2",
+            params![clean_name, id],
+        )?;
+        if affected == 0 {
+            return Err(StorageError::FolderNotFound(id.to_string()));
+        }
+
+        let created_at_str: String = conn.query_row(
+            "SELECT created_at FROM folders WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )?;
+        let created_at = DateTime::parse_from_rfc3339(&created_at_str)
+            .map(|dt| dt.with_timezone(&Utc))
+            .unwrap_or_else(|_| Utc::now());
+
+        Ok(Folder {
+            id: id.to_string(),
+            name: clean_name,
+            created_at,
+        })
+    }
+
+    pub fn delete_folder(&self, id: &str) -> StorageResult<()> {
+        let mut conn = self.connect()?;
+        let tx = conn.transaction()?;
+
+        tx.execute(
+            "UPDATE worksheets SET folder_id = NULL WHERE folder_id = ?1",
+            params![id],
+        )?;
+        let affected = tx.execute("DELETE FROM folders WHERE id = ?1", params![id])?;
+        if affected == 0 {
+            return Err(StorageError::FolderNotFound(id.to_string()));
+        }
+
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn move_worksheet_to_folder(
+        &self,
+        worksheet_id: &str,
+        folder_id: Option<&str>,
+    ) -> StorageResult<()> {
+        let conn = self.connect()?;
+        if let Some(fid) = folder_id {
+            let exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM folders WHERE id = ?1", params![fid], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            if exists.is_none() {
+                return Err(StorageError::FolderNotFound(fid.to_string()));
+            }
+        }
+
+        let affected = conn.execute(
+            "UPDATE worksheets SET folder_id = ?1 WHERE id = ?2",
+            params![folder_id, worksheet_id],
+        )?;
+        if affected == 0 {
+            return Err(StorageError::NotFound(worksheet_id.to_string()));
+        }
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -422,5 +586,106 @@ mod tests {
         let listed = repo.list(Some("algebra"), None, None, None).unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].block_count, 2);
+        assert_eq!(listed[0].folder_id, None);
+    }
+
+    #[test]
+    fn folder_crud_and_worksheet_organization() {
+        let dir = tempdir().unwrap();
+        let repo = WorksheetRepository::open(dir.path().join("folders.db")).unwrap();
+
+        assert!(repo.list_folders().unwrap().is_empty());
+
+        let calc = repo.create_folder("Calculus").unwrap();
+        let alg = repo.create_folder("Algebra").unwrap();
+        assert!(calc.id.starts_with("fld_"));
+
+        // Folders are returned sorted case-insensitively by name
+        let folders = repo.list_folders().unwrap();
+        assert_eq!(folders.len(), 2);
+        assert_eq!(folders[0].name, "Algebra");
+        assert_eq!(folders[1].name, "Calculus");
+
+        // Rename folder
+        let renamed = repo.rename_folder(&calc.id, "  AP Calculus  ").unwrap();
+        assert_eq!(renamed.id, calc.id);
+        assert_eq!(renamed.name, "AP Calculus");
+
+        // Create worksheets and move one into the folder
+        let ws1 = repo.create(&make_doc("Derivatives")).unwrap();
+        let ws2 = repo.create(&make_doc("Integrals")).unwrap();
+
+        repo.move_worksheet_to_folder(&ws1.id, Some(&calc.id))
+            .unwrap();
+        repo.move_worksheet_to_folder(&ws2.id, Some(&alg.id))
+            .unwrap();
+
+        let summaries = repo.list(None, None, None, None).unwrap();
+        let s1 = summaries.iter().find(|s| s.id == ws1.id).unwrap();
+        let s2 = summaries.iter().find(|s| s.id == ws2.id).unwrap();
+        assert_eq!(s1.folder_id.as_deref(), Some(calc.id.as_str()));
+        assert_eq!(s2.folder_id.as_deref(), Some(alg.id.as_str()));
+
+        // Move worksheet back to root
+        repo.move_worksheet_to_folder(&ws2.id, None).unwrap();
+        let summaries = repo.list(None, None, None, None).unwrap();
+        let s2 = summaries.iter().find(|s| s.id == ws2.id).unwrap();
+        assert_eq!(s2.folder_id, None);
+
+        // Moving to a nonexistent folder returns FolderNotFound
+        let missing_folder = repo.move_worksheet_to_folder(&ws1.id, Some("fld_missing"));
+        assert!(matches!(
+            missing_folder,
+            Err(StorageError::FolderNotFound(_))
+        ));
+
+        // Deleting a non-empty folder safely returns its worksheets to root without deleting them
+        repo.delete_folder(&calc.id).unwrap();
+        assert_eq!(repo.list_folders().unwrap().len(), 1);
+
+        let summaries = repo.list(None, None, None, None).unwrap();
+        assert_eq!(summaries.len(), 2);
+        let s1 = summaries.iter().find(|s| s.id == ws1.id).unwrap();
+        assert_eq!(s1.folder_id, None);
+
+        // Deleting an already-deleted folder returns FolderNotFound
+        assert!(matches!(
+            repo.delete_folder(&calc.id),
+            Err(StorageError::FolderNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn migrates_existing_worksheets_table_without_folder_id() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("legacy.db");
+
+        // Simulate a pre-folder database without the folder_id column
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE worksheets (
+                    id          TEXT PRIMARY KEY,
+                    title       TEXT NOT NULL,
+                    subject     TEXT NOT NULL DEFAULT '',
+                    tags_json   TEXT NOT NULL DEFAULT '[]',
+                    revision    INTEGER NOT NULL DEFAULT 1,
+                    doc_json    TEXT NOT NULL,
+                    created_at  TEXT NOT NULL,
+                    updated_at  TEXT NOT NULL
+                );",
+            )
+            .unwrap();
+        }
+
+        let repo = WorksheetRepository::open(&db_path).unwrap();
+        let folder = repo.create_folder("Migrated Folder").unwrap();
+        let ws = repo.create(&make_doc("Legacy Worksheet")).unwrap();
+        repo.move_worksheet_to_folder(&ws.id, Some(&folder.id))
+            .unwrap();
+
+        let listed = repo.list(None, None, None, None).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].folder_id.as_deref(), Some(folder.id.as_str()));
     }
 }

@@ -4,6 +4,7 @@ import type {
   CompiledPreview,
   EngineStatus,
   ExportMode,
+  Folder,
   McpConfigInfo,
   WorksheetDocument,
   WorksheetSummary,
@@ -120,6 +121,8 @@ function createSeedWorksheet(): WorksheetDocument {
 }
 
 let mockStore: WorksheetDocument[] = [createSeedWorksheet()];
+let mockFolders: Folder[] = [];
+const mockWorksheetFolders = new Map<string, string>();
 
 function toSummary(doc: WorksheetDocument): WorksheetSummary {
   return {
@@ -130,6 +133,7 @@ function toSummary(doc: WorksheetDocument): WorksheetSummary {
     revision: doc.revision,
     block_count: doc.blocks.length,
     updated_at: doc.updated_at,
+    folder_id: mockWorksheetFolders.get(doc.id) ?? null,
   };
 }
 
@@ -329,6 +333,81 @@ export async function deleteWorksheet(id: string): Promise<void> {
     return;
   }
   mockStore = mockStore.filter((w) => w.id !== id);
+  mockWorksheetFolders.delete(id);
+}
+
+export async function listFolders(): Promise<Folder[]> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<Folder[]>("list_folders");
+  }
+  return [...mockFolders].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+  );
+}
+
+export async function createFolder(name: string): Promise<Folder> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<Folder>("create_folder", { name });
+  }
+  const cleanName = name.trim() || "New Folder";
+  const folder: Folder = {
+    id: `fld_${Math.random().toString(36).slice(2, 10)}`,
+    name: cleanName,
+    created_at: nowIso(),
+  };
+  mockFolders = [...mockFolders, folder];
+  return structuredClone(folder);
+}
+
+export async function renameFolder(id: string, name: string): Promise<Folder> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<Folder>("rename_folder", { id, name });
+  }
+  const cleanName = name.trim() || "Untitled Folder";
+  const idx = mockFolders.findIndex((f) => f.id === id);
+  if (idx < 0) throw new Error(`Folder '${id}' not found`);
+  const updated: Folder = { ...mockFolders[idx], name: cleanName };
+  mockFolders[idx] = updated;
+  return structuredClone(updated);
+}
+
+export async function deleteFolder(id: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>("delete_folder", { id });
+    return;
+  }
+  const exists = mockFolders.some((f) => f.id === id);
+  if (!exists) throw new Error(`Folder '${id}' not found`);
+  mockFolders = mockFolders.filter((f) => f.id !== id);
+  for (const [wsId, fId] of mockWorksheetFolders.entries()) {
+    if (fId === id) {
+      mockWorksheetFolders.delete(wsId);
+    }
+  }
+}
+
+export async function moveWorksheetToFolder(
+  worksheetId: string,
+  folderId: string | null
+): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>("move_worksheet_to_folder", {
+      worksheetId,
+      folderId,
+    });
+    return;
+  }
+  if (folderId !== null && !mockFolders.some((f) => f.id === folderId)) {
+    throw new Error(`Folder '${folderId}' not found`);
+  }
+  if (!mockStore.some((w) => w.id === worksheetId)) {
+    throw new Error(`Worksheet '${worksheetId}' not found`);
+  }
+  if (folderId === null) {
+    mockWorksheetFolders.delete(worksheetId);
+  } else {
+    mockWorksheetFolders.set(worksheetId, folderId);
+  }
 }
 
 export async function saveWorksheet(
