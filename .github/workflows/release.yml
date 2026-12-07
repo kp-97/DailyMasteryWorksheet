@@ -23,11 +23,13 @@ jobs:
       matrix:
         include:
           - platform: windows-latest
-            args: ''
+            args: '--config src-tauri/tauri.release.conf.json'
           - platform: macos-latest
-            args: '--target universal-apple-darwin'
+            args: '--target universal-apple-darwin --config src-tauri/tauri.release.conf.json'
           - platform: ubuntu-22.04
-            args: ''
+            args: '--config src-tauri/tauri.release.conf.json'
+    env:
+      TECTONIC_VERSION: '0.15.0'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,6 +64,76 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Build and stage sidecars (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path src-tauri/binaries | Out-Null
+
+          cargo build --release -p dmw-mcp
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -Force 'target/release/dmw-mcp.exe' 'src-tauri/binaries/dmw-mcp-x86_64-pc-windows-msvc.exe'
+
+          $zipPath = Join-Path $env:RUNNER_TEMP 'tectonic.zip'
+          $extractDir = Join-Path $env:RUNNER_TEMP 'tectonic-extract'
+          $tectonicUrl = "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40$($env:TECTONIC_VERSION)/tectonic-$($env:TECTONIC_VERSION)-x86_64-pc-windows-msvc.zip"
+          Invoke-WebRequest -Uri $tectonicUrl -OutFile $zipPath
+          Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+          $tectonicBin = Get-ChildItem -Path $extractDir -Filter 'tectonic.exe' -Recurse | Select-Object -First 1
+          if (-not $tectonicBin) {
+            throw 'tectonic.exe not found in extracted archive'
+          }
+          Copy-Item -Force $tectonicBin.FullName 'src-tauri/binaries/tectonic-x86_64-pc-windows-msvc.exe'
+
+      - name: Build and stage sidecars (macOS universal)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/binaries
+
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release -p dmw-mcp --target "${target}"
+            cp "target/${target}/release/dmw-mcp" "src-tauri/binaries/dmw-mcp-${target}"
+            chmod +x "src-tauri/binaries/dmw-mcp-${target}"
+
+            tmp_dir="$(mktemp -d)"
+            curl -fsSL "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-${target}.tar.gz" \
+              | tar -xz -C "${tmp_dir}"
+            tectonic_bin="$(find "${tmp_dir}" -type f -name 'tectonic' | head -n 1)"
+            if [ -z "${tectonic_bin}" ]; then
+              echo "tectonic binary not found in archive for ${target}" >&2
+              exit 1
+            fi
+            cp "${tectonic_bin}" "src-tauri/binaries/tectonic-${target}"
+            chmod +x "src-tauri/binaries/tectonic-${target}"
+            rm -rf "${tmp_dir}"
+          done
+
+      - name: Build and stage sidecars (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src-tauri/binaries
+
+          cargo build --release -p dmw-mcp
+          cp target/release/dmw-mcp src-tauri/binaries/dmw-mcp-x86_64-unknown-linux-gnu
+          chmod +x src-tauri/binaries/dmw-mcp-x86_64-unknown-linux-gnu
+
+          tmp_dir="$(mktemp -d)"
+          curl -fsSL "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40${TECTONIC_VERSION}/tectonic-${TECTONIC_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C "${tmp_dir}"
+          tectonic_bin="$(find "${tmp_dir}" -type f -name 'tectonic' | head -n 1)"
+          if [ -z "${tectonic_bin}" ]; then
+            echo "tectonic binary not found in archive" >&2
+            exit 1
+          fi
+          cp "${tectonic_bin}" src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu
+          chmod +x src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu
+          rm -rf "${tmp_dir}"
 
       - name: Build Tauri application & publish signed release
         uses: tauri-apps/tauri-action@v0
