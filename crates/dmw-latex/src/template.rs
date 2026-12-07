@@ -48,10 +48,10 @@ const CLEAN_MASTERY_TEMPLATE: &str = r#"\documentclass[{{ font_size_pt }}pt,{{ p
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0.4pt}
-\lhead{\small\color{dmwMuted}{{ header_title }}}
-\rhead{\small\color{dmwMuted}{{ mode_label }}}
-\lfoot{\small\color{dmwMuted}{{ subject_footer }}}
-\rfoot{\small\color{dmwMuted}Page \thepage\ of \pageref{LastPage}}
+\lhead{\small\color{dmwMuted}{{ header_left }}}
+\rhead{\small\color{dmwMuted}{{ header_right }}}
+\lfoot{\small\color{dmwMuted}{{ footer_left }}}
+\rfoot{\small\color{dmwMuted}{{ footer_right }}}
 
 {% raw %}
 \newtcolorbox{dmwdefbox}[1]{
@@ -465,6 +465,35 @@ pub fn render_worksheet_latex(
         }
     }
 
+    let header_left = doc
+        .metadata
+        .header_left
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(escape_latex_math_aware)
+        .unwrap_or_else(|| escape_latex_math_aware(&doc.metadata.title));
+    let header_right = doc
+        .metadata
+        .header_right
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(escape_latex_math_aware)
+        .unwrap_or_else(|| mode_label.to_string());
+    let footer_left = doc
+        .metadata
+        .footer_left
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(escape_latex_math_aware)
+        .unwrap_or_else(|| escape_latex_math_aware(&doc.metadata.subject));
+    let footer_right = doc
+        .metadata
+        .footer_right
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(escape_latex_math_aware)
+        .unwrap_or_else(|| r"Page \thepage\ of \pageref{LastPage}".to_string());
+
     let mut env = Environment::new();
     env.add_template("clean_mastery", CLEAN_MASTERY_TEMPLATE)?;
     let tmpl = env.get_template("clean_mastery")?;
@@ -473,9 +502,10 @@ pub fn render_worksheet_latex(
         paper_opt => paper_opt,
         margin_mm => doc.layout.margin_mm.max(12),
         accent_hex => accent_hex,
-        header_title => escape_latex_math_aware(&doc.metadata.title),
-        mode_label => mode_label,
-        subject_footer => escape_latex_math_aware(&doc.metadata.subject),
+        header_left => header_left,
+        header_right => header_right,
+        footer_left => footer_left,
+        footer_right => footer_right,
         title => escape_latex_math_aware(&doc.metadata.title),
         subtitle => doc.metadata.subtitle.as_deref().map(escape_latex_math_aware),
         meta_line => if meta_parts.is_empty() { None } else { Some(meta_parts.join(" $\\cdot$ ")) },
@@ -592,6 +622,10 @@ mod tests {
                 show_student_header: true,
                 duration: Some("20 min".to_string()),
                 instructions: Some("Show all steps.".to_string()),
+                header_left: None,
+                header_right: None,
+                footer_left: None,
+                footer_right: None,
             },
             None,
             vec![
@@ -649,5 +683,30 @@ mod tests {
         assert!(!appendix.contains("\\begin{Form}"));
         assert!(appendix.contains("\\section*{Answer Key}"));
         assert!(appendix.contains("12x^3 - 5"));
+    }
+
+    #[test]
+    fn default_header_and_footer_render_expected_fallbacks() {
+        let tex = render_worksheet_latex(&sample_doc(), ExportMode::Student, None).unwrap();
+        assert!(tex.contains(r"\lhead{\small\color{dmwMuted}Derivatives Mastery}"));
+        assert!(tex.contains(r"\rhead{\small\color{dmwMuted}Student Worksheet}"));
+        assert!(tex.contains(r"\lfoot{\small\color{dmwMuted}Mathematics}"));
+        assert!(tex.contains(r"\rfoot{\small\color{dmwMuted}Page \thepage\ of \pageref{LastPage}}"));
+    }
+
+    #[test]
+    fn custom_header_and_footer_override_defaults_and_escape_latex() {
+        let mut doc = sample_doc();
+        doc.metadata.header_left = Some("AP Calc A&B — Unit 2".to_string());
+        doc.metadata.header_right = Some("100% Mastery $f'(x)$".to_string());
+        doc.metadata.footer_left = Some("Dept_Math #1".to_string());
+        doc.metadata.footer_right = Some("Section 3 & 4".to_string());
+
+        let tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+        assert!(tex.contains(r"\lhead{\small\color{dmwMuted}AP Calc A\&B — Unit 2}"));
+        assert!(tex.contains(r"\rhead{\small\color{dmwMuted}100\% Mastery $f'(x)$}"));
+        assert!(tex.contains(r"\lfoot{\small\color{dmwMuted}Dept\_Math \#1}"));
+        assert!(tex.contains(r"\rfoot{\small\color{dmwMuted}Section 3 \& 4}"));
+        assert!(!tex.contains(r"Page \thepage\ of \pageref{LastPage}"));
     }
 }

@@ -173,6 +173,7 @@ export function BlockEditor() {
   const updateActiveDoc = useWorksheetStore((s) => s.updateActiveDoc);
 
   const [headerExpanded, setHeaderExpanded] = useState(true);
+  const [headerFooterExpanded, setHeaderFooterExpanded] = useState(false);
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
   const [mathPreviewIds, setMathPreviewIds] = useState<Record<string, boolean>>(
     {}
@@ -474,6 +475,123 @@ export function BlockEditor() {
                     />
                     <span>Grayscale-Safe Print</span>
                   </label>
+                </div>
+
+                {/* Collapsible Header & Footer overrides */}
+                <div className="border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setHeaderFooterExpanded((v) => !v)}
+                    className="flex w-full items-center justify-between rounded-md py-1 text-left text-xs font-medium text-slate-600 hover:text-slate-900"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      {headerFooterExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                      )}
+                      <span>Header &amp; Footer</span>
+                      {(activeDoc.metadata.header_left ||
+                        activeDoc.metadata.header_right ||
+                        activeDoc.metadata.footer_left ||
+                        activeDoc.metadata.footer_right) && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
+                          Custom
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[11px] font-normal text-slate-400">
+                      Leave blank for defaults
+                    </span>
+                  </button>
+
+                  {headerFooterExpanded && (
+                    <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-slate-600">
+                          Header Left
+                        </span>
+                        <input
+                          type="text"
+                          value={activeDoc.metadata.header_left ?? ""}
+                          onChange={(e) =>
+                            updateActiveDoc((doc) => ({
+                              ...doc,
+                              metadata: {
+                                ...doc.metadata,
+                                header_left: e.target.value || null,
+                              },
+                            }))
+                          }
+                          placeholder="Default: worksheet title"
+                          className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-slate-600">
+                          Header Right
+                        </span>
+                        <input
+                          type="text"
+                          value={activeDoc.metadata.header_right ?? ""}
+                          onChange={(e) =>
+                            updateActiveDoc((doc) => ({
+                              ...doc,
+                              metadata: {
+                                ...doc.metadata,
+                                header_right: e.target.value || null,
+                              },
+                            }))
+                          }
+                          placeholder="Default: export mode label"
+                          className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-slate-600">
+                          Footer Left
+                        </span>
+                        <input
+                          type="text"
+                          value={activeDoc.metadata.footer_left ?? ""}
+                          onChange={(e) =>
+                            updateActiveDoc((doc) => ({
+                              ...doc,
+                              metadata: {
+                                ...doc.metadata,
+                                footer_left: e.target.value || null,
+                              },
+                            }))
+                          }
+                          placeholder="Default: subject"
+                          className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-slate-600">
+                          Footer Right
+                        </span>
+                        <input
+                          type="text"
+                          value={activeDoc.metadata.footer_right ?? ""}
+                          onChange={(e) =>
+                            updateActiveDoc((doc) => ({
+                              ...doc,
+                              metadata: {
+                                ...doc.metadata,
+                                footer_right: e.target.value || null,
+                              },
+                            }))
+                          }
+                          placeholder="Default: Page X of Y"
+                          className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        />
+                      </label>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

@@ -622,6 +622,10 @@ l.4 Solve $\\frca
                 show_student_header: true,
                 duration: Some("20 min".to_string()),
                 instructions: Some("Show all intermediate steps cleanly.".to_string()),
+                header_left: None,
+                header_right: None,
+                footer_left: None,
+                footer_right: None,
             },
             None,
             vec![

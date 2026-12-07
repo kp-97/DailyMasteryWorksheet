@@ -18,6 +18,10 @@ export interface WorksheetMetadata {
   show_student_header: boolean;
   duration?: string | null;
   instructions?: string | null;
+  header_left?: string | null;
+  header_right?: string | null;
+  footer_left?: string | null;
+  footer_right?: string | null;
 }
 
 export interface LayoutConfig {
