@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
-import { BookOpen, CheckCircle2, RefreshCw } from "lucide-react";
-import { UpdateBanner } from "./components/UpdateBanner";
 import {
-  checkForNewRelease,
-  isTauriRuntime,
-  type ReleaseInfo,
-} from "./lib/releases";
+  BookOpen,
+  Bot,
+  CheckCircle2,
+  Download,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { Sidebar } from "./components/Sidebar";
+import { BlockEditor } from "./components/BlockEditor";
+import { PreviewPane } from "./components/PreviewPane";
+import { ExportModal } from "./components/ExportModal";
+import { McpSetupModal } from "./components/McpSetupModal";
+import { getAppInfo } from "./lib/api";
+import { checkForNewRelease, type ReleaseInfo } from "./lib/releases";
+import { useWorksheetStore } from "./store/useWorksheetStore";
 
-const FALLBACK_VERSION = "0.1.0";
+const FALLBACK_VERSION = "0.2.0";
 
 export default function App() {
   const [appVersion, setAppVersion] = useState(FALLBACK_VERSION);
@@ -17,6 +27,18 @@ export default function App() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [lastCheckMessage, setLastCheckMessage] = useState<string | null>(null);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
+
+  const init = useWorksheetStore((s) => s.init);
+  const pollForExternalUpdates = useWorksheetStore(
+    (s) => s.pollForExternalUpdates
+  );
+  const activeDoc = useWorksheetStore((s) => s.activeDoc);
+  const saving = useWorksheetStore((s) => s.saving);
+  const mcpSyncNotice = useWorksheetStore((s) => s.mcpSyncNotice);
+  const dismissMcpNotice = useWorksheetStore((s) => s.dismissMcpNotice);
+  const errorMessage = useWorksheetStore((s) => s.errorMessage);
 
   const runUpdateCheck = useCallback(async (version: string, manual = false) => {
     setCheckingUpdate(true);
@@ -34,32 +56,38 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    async function init() {
+    async function bootstrap() {
       let version = FALLBACK_VERSION;
-      if (isTauriRuntime()) {
-        try {
-          const { invoke } = await import("@tauri-apps/api/core");
-          const info = await invoke<{ version: string }>("get_app_info");
-          if (active && info.version) {
-            version = info.version;
-            setAppVersion(info.version);
-          }
-        } catch {
-          // Use fallback version if command unavailable.
+      try {
+        const info = await getAppInfo();
+        if (active && info.version) {
+          version = info.version;
+          setAppVersion(info.version);
         }
+      } catch {
+        // Use fallback version if command unavailable.
       }
       if (active) {
-        await runUpdateCheck(version, false);
+        void init();
+        void runUpdateCheck(version, false);
       }
     }
-    void init();
+    void bootstrap();
     return () => {
       active = false;
     };
-  }, [runUpdateCheck]);
+  }, [init, runUpdateCheck]);
+
+  // Lightweight 3s revision polling for live sync with dmw-mcp
+  useEffect(() => {
+    const timer = setInterval(() => {
+      void pollForExternalUpdates();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [pollForExternalUpdates]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
       {availableRelease && !bannerDismissed && (
         <UpdateBanner
           release={availableRelease}
@@ -67,54 +95,94 @@ export default function App() {
         />
       )}
 
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white">
-            <BookOpen className="h-4 w-4" />
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white">
+            <BookOpen className="h-3.5 w-3.5" />
           </div>
-          <div>
+          <div className="flex items-baseline gap-2 truncate">
             <h1 className="text-sm font-semibold tracking-tight text-slate-900">
               DailyMasteryWorksheet
             </h1>
-            <p className="text-xs text-slate-500">v{appVersion}</p>
+            <span className="text-[11px] text-slate-400">v{appVersion}</span>
           </div>
+
+          {activeDoc && (
+            <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 md:inline-block">
+              {saving ? "Saving..." : `Saved · r${activeDoc.revision}`}
+            </span>
+          )}
+
+          {mcpSyncNotice && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-200">
+              <Bot className="h-3 w-3" />
+              {mcpSyncNotice}
+              <button
+                type="button"
+                onClick={dismissMcpNotice}
+                aria-label="Dismiss MCP sync notice"
+                className="rounded-full p-0.5 hover:bg-indigo-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           {lastCheckMessage && (
-            <span className="inline-flex items-center gap-1 text-xs text-slate-600">
+            <span className="hidden items-center gap-1 text-xs text-slate-500 lg:inline-flex">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               {lastCheckMessage}
             </span>
           )}
+
           <button
             type="button"
             onClick={() => void runUpdateCheck(appVersion, true)}
             disabled={checkingUpdate}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
             />
-            {checkingUpdate ? "Checking..." : "Check for Updates"}
+            <span className="hidden sm:inline">
+              {checkingUpdate ? "Checking..." : "Updates"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!activeDoc}
+            onClick={() => setExportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export
           </button>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-        <span className="rounded-full bg-slate-200/80 px-3 py-1 text-xs font-medium text-slate-700">
-          Milestone v0.1.0 Foundation
-        </span>
-        <h2 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
-          Clean, Fillable &amp; Print-Ready STEM Worksheets
-        </h2>
-        <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-600">
-          The desktop shell, Rust workspace, signed release pipeline, and
-          automatic release banner are ready. The interactive block editor,
-          LaTeX/AcroForm compiler, and MCP agent server arrive in{" "}
-          <strong>v0.2.0</strong>.
-        </p>
+      {errorMessage && (
+        <div className="shrink-0 border-b border-rose-200 bg-rose-50 px-4 py-1.5 text-xs text-rose-800">
+          {errorMessage}
+        </div>
+      )}
+
+      <main className="flex min-h-0 flex-1 overflow-hidden">
+        <Sidebar onOpenMcpModal={() => setMcpModalOpen(true)} />
+        <BlockEditor />
+        <PreviewPane />
       </main>
+
+      <ExportModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+      />
+      <McpSetupModal
+        open={mcpModalOpen}
+        onClose={() => setMcpModalOpen(false)}
+      />
     </div>
   );
 }

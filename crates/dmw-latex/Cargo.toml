@@ -8,3 +8,8 @@ dmw-core = { path = "../dmw-core" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+minijinja.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+regex.workspace = true
+lopdf.workspace = true

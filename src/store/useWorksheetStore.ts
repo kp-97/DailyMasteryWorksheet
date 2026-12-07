@@ -1,0 +1,308 @@
+import { create } from "zustand";
+import {
+  compileWorksheetCmd,
+  createWorksheet,
+  deleteWorksheet,
+  duplicateWorksheet,
+  getEngineStatus,
+  getWorksheet,
+  listWorksheets,
+  saveWorksheet,
+} from "../lib/api";
+import type {
+  CompiledPreview,
+  EngineStatus,
+  ExportMode,
+  WorksheetDocument,
+  WorksheetSummary,
+} from "../types/worksheet";
+
+interface WorksheetState {
+  summaries: WorksheetSummary[];
+  activeDoc: WorksheetDocument | null;
+  loadingLibrary: boolean;
+  saving: boolean;
+  compiling: boolean;
+  exportMode: ExportMode;
+  interactiveForms: boolean;
+  preview: CompiledPreview | null;
+  engineStatus: EngineStatus | null;
+  mcpSyncNotice: string | null;
+  errorMessage: string | null;
+
+  init: () => Promise<void>;
+  refreshLibrary: () => Promise<void>;
+  selectWorksheet: (id: string) => Promise<void>;
+  createNewWorksheet: (title?: string, subject?: string) => Promise<void>;
+  duplicateExisting: (id: string) => Promise<void>;
+  deleteExisting: (id: string) => Promise<void>;
+  updateActiveDoc: (updater: (doc: WorksheetDocument) => WorksheetDocument) => void;
+  setExportMode: (mode: ExportMode) => void;
+  setInteractiveForms: (enabled: boolean) => void;
+  recompileNow: () => Promise<void>;
+  pollForExternalUpdates: () => Promise<void>;
+  dismissMcpNotice: () => void;
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let compileSeq = 0;
+let isLocalSaving = false;
+
+export const useWorksheetStore = create<WorksheetState>((set, get) => ({
+  summaries: [],
+  activeDoc: null,
+  loadingLibrary: false,
+  saving: false,
+  compiling: false,
+  exportMode: "student",
+  interactiveForms: true,
+  preview: null,
+  engineStatus: null,
+  mcpSyncNotice: null,
+  errorMessage: null,
+
+  init: async () => {
+    set({ loadingLibrary: true, errorMessage: null });
+    try {
+      const [engineStatus, summaries] = await Promise.all([
+        getEngineStatus(),
+        listWorksheets(),
+      ]);
+      set({ engineStatus, summaries });
+
+      if (summaries.length > 0) {
+        await get().selectWorksheet(summaries[0].id);
+      } else {
+        const created = await createWorksheet(
+          "Daily Mastery Worksheet",
+          "Mathematics"
+        );
+        const updatedList = await listWorksheets();
+        set({
+          summaries: updatedList,
+          activeDoc: created,
+          interactiveForms: created.layout.interactive_forms,
+        });
+        await get().recompileNow();
+      }
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to initialize workspace.",
+      });
+    } finally {
+      set({ loadingLibrary: false });
+    }
+  },
+
+  refreshLibrary: async () => {
+    try {
+      const summaries = await listWorksheets();
+      set({ summaries });
+    } catch {
+      // Non-fatal during background refresh.
+    }
+  },
+
+  selectWorksheet: async (id: string) => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    set({ errorMessage: null, mcpSyncNotice: null });
+    try {
+      const doc = await getWorksheet(id);
+      set({
+        activeDoc: doc,
+        interactiveForms: doc.layout.interactive_forms,
+      });
+      await get().recompileNow();
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : `Failed to open worksheet ${id}.`,
+      });
+    }
+  },
+
+  createNewWorksheet: async (title?: string, subject?: string) => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    set({ errorMessage: null });
+    try {
+      const doc = await createWorksheet(title, subject);
+      const summaries = await listWorksheets();
+      set({
+        summaries,
+        activeDoc: doc,
+        interactiveForms: doc.layout.interactive_forms,
+        mcpSyncNotice: null,
+      });
+      await get().recompileNow();
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to create worksheet.",
+      });
+    }
+  },
+
+  duplicateExisting: async (id: string) => {
+    set({ errorMessage: null });
+    try {
+      const copy = await duplicateWorksheet(id);
+      const summaries = await listWorksheets();
+      set({
+        summaries,
+        activeDoc: copy,
+        interactiveForms: copy.layout.interactive_forms,
+      });
+      await get().recompileNow();
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to duplicate worksheet.",
+      });
+    }
+  },
+
+  deleteExisting: async (id: string) => {
+    set({ errorMessage: null });
+    try {
+      await deleteWorksheet(id);
+      const summaries = await listWorksheets();
+      const wasActive = get().activeDoc?.id === id;
+      set({ summaries });
+      if (wasActive) {
+        if (summaries.length > 0) {
+          await get().selectWorksheet(summaries[0].id);
+        } else {
+          set({ activeDoc: null, preview: null });
+        }
+      }
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to delete worksheet.",
+      });
+    }
+  },
+
+  updateActiveDoc: (updater) => {
+    const current = get().activeDoc;
+    if (!current) return;
+    const next = updater(current);
+    set({
+      activeDoc: next,
+      interactiveForms: next.layout.interactive_forms,
+      errorMessage: null,
+    });
+
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      void (async () => {
+        const latestDoc = get().activeDoc;
+        if (!latestDoc) return;
+        isLocalSaving = true;
+        set({ saving: true });
+        try {
+          const saved = await saveWorksheet(latestDoc);
+          // Preserve any edits typed while save was in-flight; only update revision/timestamps if same doc
+          set((state) => {
+            if (!state.activeDoc || state.activeDoc.id !== saved.id) return state;
+            return {
+              activeDoc: {
+                ...state.activeDoc,
+                revision: saved.revision,
+                updated_at: saved.updated_at,
+              },
+            };
+          });
+          await get().refreshLibrary();
+        } catch (err) {
+          set({
+            errorMessage:
+              err instanceof Error ? err.message : "Failed to save worksheet.",
+          });
+        } finally {
+          isLocalSaving = false;
+          set({ saving: false });
+        }
+        await get().recompileNow();
+      })();
+    }, 600);
+  },
+
+  setExportMode: (mode) => {
+    set({ exportMode: mode });
+    void get().recompileNow();
+  },
+
+  setInteractiveForms: (enabled) => {
+    const current = get().activeDoc;
+    if (current) {
+      get().updateActiveDoc((doc) => ({
+        ...doc,
+        layout: {
+          ...doc.layout,
+          interactive_forms: enabled,
+        },
+      }));
+    } else {
+      set({ interactiveForms: enabled });
+    }
+  },
+
+  recompileNow: async () => {
+    const { activeDoc, exportMode, interactiveForms } = get();
+    if (!activeDoc) return;
+    const seq = ++compileSeq;
+    set({ compiling: true });
+    try {
+      const result = await compileWorksheetCmd(
+        activeDoc,
+        exportMode,
+        interactiveForms
+      );
+      if (seq === compileSeq) {
+        set({ preview: result, compiling: false });
+      }
+    } catch (err) {
+      if (seq === compileSeq) {
+        set({
+          compiling: false,
+          errorMessage:
+            err instanceof Error ? err.message : "Compilation failed.",
+        });
+      }
+    }
+  },
+
+  pollForExternalUpdates: async () => {
+    if (isLocalSaving || saveTimer !== null) return;
+    try {
+      const summaries = await listWorksheets();
+      const { activeDoc } = get();
+      set({ summaries });
+
+      if (!activeDoc) return;
+      const matching = summaries.find((s) => s.id === activeDoc.id);
+      if (matching && matching.revision > activeDoc.revision) {
+        const fresh = await getWorksheet(activeDoc.id);
+        set({
+          activeDoc: fresh,
+          interactiveForms: fresh.layout.interactive_forms,
+          mcpSyncNotice: "Updated by MCP agent",
+        });
+        await get().recompileNow();
+      }
+    } catch {
+      // Ignore transient polling failures.
+    }
+  },
+
+  dismissMcpNotice: () => set({ mcpSyncNotice: null }),
+}));

@@ -1,4 +1,9 @@
-//! Core domain models, validation, and storage for DailyMasteryWorksheet.
+//! Core domain models, validation, and SQLite WAL storage for DailyMasteryWorksheet.
+
+pub mod paths;
+pub mod schema;
+pub mod storage;
+pub mod validate;
 
 /// Application version shared across desktop and MCP binaries.
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");

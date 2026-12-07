@@ -1,5 +1,9 @@
 //! Deterministic LaTeX generation, AcroForm styling, and PDF compilation runner.
 
+pub mod escape;
+pub mod runner;
+pub mod template;
+
 /// Returns the crate version.
 pub fn compiler_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
