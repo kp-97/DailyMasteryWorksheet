@@ -6,17 +6,84 @@ on:
       - 'v*.*.*'
   workflow_dispatch:
     inputs:
-      tag:
-        description: 'Release tag (e.g. v0.1.0) for manual release dispatch'
+      bump:
+        description: 'Version bump type (calculated from latest v*.*.* tag)'
         required: true
-        type: string
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
 
 permissions:
   contents: write
 
 jobs:
+  prepare-release:
+    name: Compute Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.calc.outputs.version }}
+      tag: ${{ steps.calc.outputs.tag }}
+    steps:
+      - name: Checkout (with tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculate release version
+        id: calc
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+
+          if [ "${EVENT_NAME}" = "push" ]; then
+            TAG="${REF_NAME}"
+            VERSION="${TAG#v}"
+          else
+            LATEST_TAG="$(git tag -l 'v*.*.*' --sort=-v:refname | head -n 1)"
+            if [ -z "${LATEST_TAG}" ]; then
+              BASE_VERSION="$(node -p "require('./package.json').version")"
+            else
+              BASE_VERSION="${LATEST_TAG#v}"
+            fi
+
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${BASE_VERSION%%-*}"
+            case "${BUMP}" in
+              major)
+                MAJOR=$((MAJOR + 1))
+                MINOR=0
+                PATCH=0
+                ;;
+              minor)
+                MINOR=$((MINOR + 1))
+                PATCH=0
+                ;;
+              patch)
+                PATCH=$((PATCH + 1))
+                ;;
+              *)
+                echo "Unknown bump type: ${BUMP}" >&2
+                exit 1
+                ;;
+            esac
+
+            VERSION="${MAJOR}.${MINOR}.${PATCH}"
+            TAG="v${VERSION}"
+          fi
+
+          echo "Resolved release: ${TAG} (version ${VERSION})"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
   publish-tauri:
     name: Build & Publish (${{ matrix.platform }})
+    needs: prepare-release
     runs-on: ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -30,6 +97,8 @@ jobs:
             args: '--config src-tauri/tauri.release.conf.json'
     env:
       TECTONIC_VERSION: '0.15.0'
+      RELEASE_VERSION: ${{ needs.prepare-release.outputs.version }}
+      RELEASE_TAG: ${{ needs.prepare-release.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,6 +108,37 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Stamp release version into manifests
+        shell: bash
+        run: |
+          node - <<'EOF'
+          const fs = require('fs');
+          const v = process.env.RELEASE_VERSION;
+
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          pkg.version = v;
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+
+          if (fs.existsSync('package-lock.json')) {
+            const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+            lock.version = v;
+            if (lock.packages && lock.packages['']) lock.packages[''].version = v;
+            fs.writeFileSync('package-lock.json', JSON.stringify(lock, null, 2) + '\n');
+          }
+
+          const tauri = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+          tauri.version = v;
+          fs.writeFileSync('src-tauri/tauri.conf.json', JSON.stringify(tauri, null, 2) + '\n');
+
+          const cargo = fs.readFileSync('Cargo.toml', 'utf8');
+          const updatedCargo = cargo.replace(
+            /(\[workspace\.package\][\s\S]*?^version\s*=\s*")[^"]+(")/m,
+            `$1${v}$2`
+          );
+          fs.writeFileSync('Cargo.toml', updatedCargo);
+          console.log(`Stamped version ${v} into package.json, package-lock.json, tauri.conf.json, and Cargo.toml`);
+          EOF
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -142,8 +242,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: 'DailyMasteryWorksheet ${{ inputs.tag || github.ref_name }}'
+          tagName: ${{ env.RELEASE_TAG }}
+          releaseName: 'DailyMasteryWorksheet ${{ env.RELEASE_TAG }}'
           releaseBody: 'See the assets below to download and install this release.'
           releaseDraft: false
           prerelease: false
