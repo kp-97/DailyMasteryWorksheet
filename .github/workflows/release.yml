@@ -228,6 +228,16 @@ jobs:
             rm -rf "${tmp_dir}"
           done
 
+          lipo -create -output src-tauri/binaries/dmw-mcp-universal-apple-darwin \
+            src-tauri/binaries/dmw-mcp-aarch64-apple-darwin \
+            src-tauri/binaries/dmw-mcp-x86_64-apple-darwin
+          chmod +x src-tauri/binaries/dmw-mcp-universal-apple-darwin
+
+          lipo -create -output src-tauri/binaries/tectonic-universal-apple-darwin \
+            src-tauri/binaries/tectonic-aarch64-apple-darwin \
+            src-tauri/binaries/tectonic-x86_64-apple-darwin
+          chmod +x src-tauri/binaries/tectonic-universal-apple-darwin
+
       - name: Build and stage sidecars (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         shell: bash
