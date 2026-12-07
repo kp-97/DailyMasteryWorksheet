@@ -16,7 +16,7 @@ pub const PROTOCOL_VERSION: &str = "2024-11-05";
 pub const SERVER_NAME: &str = "dmw-mcp";
 pub const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const ERR_PARSE: i64 = -32700;
+pub(crate) const ERR_PARSE: i64 = -32700;
 const ERR_METHOD_NOT_FOUND: i64 = -32601;
 const ERR_INVALID_PARAMS: i64 = -32602;
 const ERR_INTERNAL: i64 = -32603;
@@ -60,7 +60,12 @@ impl JsonRpcResponse {
         }
     }
 
-    fn err(id: Value, code: i64, message: impl Into<String>, data: Option<Value>) -> Self {
+    pub(crate) fn err(
+        id: Value,
+        code: i64,
+        message: impl Into<String>,
+        data: Option<Value>,
+    ) -> Self {
         Self {
             jsonrpc: "2.0",
             id,
@@ -203,6 +208,13 @@ struct ResourceReadParams {
     uri: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct PromptGetParams {
+    name: String,
+    #[serde(default)]
+    arguments: Option<serde_json::Map<String, Value>>,
+}
+
 pub struct McpServer {
     repo: WorksheetRepository,
 }
@@ -266,6 +278,7 @@ impl McpServer {
                     "capabilities": {
                         "tools": {},
                         "resources": {},
+                        "prompts": {},
                     }
                 }),
             )),
@@ -296,6 +309,11 @@ impl McpServer {
                 }),
             )),
             "resources/read" => Some(self.handle_resources_read(id, req.params)),
+            "prompts/list" => Some(JsonRpcResponse::ok(
+                id,
+                json!({ "prompts": prompt_definitions() }),
+            )),
+            "prompts/get" => Some(self.handle_prompts_get(id, req.params)),
             other => Some(JsonRpcResponse::err(
                 id,
                 ERR_METHOD_NOT_FOUND,
@@ -776,6 +794,36 @@ impl McpServer {
             ),
         }
     }
+
+    fn handle_prompts_get(&self, id: Value, params: Option<Value>) -> JsonRpcResponse {
+        let req: PromptGetParams = match params
+            .ok_or_else(|| "Missing params for prompts/get".to_string())
+            .and_then(|v| serde_json::from_value(v).map_err(|e| format!("Invalid params: {e}")))
+        {
+            Ok(p) => p,
+            Err(msg) => return JsonRpcResponse::err(id, ERR_INVALID_PARAMS, msg, None),
+        };
+
+        let args = req.arguments.unwrap_or_default();
+        match render_prompt(&req.name, &args) {
+            Ok((description, text)) => JsonRpcResponse::ok(
+                id,
+                json!({
+                    "description": description,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": {
+                                "type": "text",
+                                "text": text,
+                            }
+                        }
+                    ]
+                }),
+            ),
+            Err(msg) => JsonRpcResponse::err(id, ERR_INVALID_PARAMS, msg, None),
+        }
+    }
 }
 
 fn parse_args<T: for<'de> Deserialize<'de>>(raw: Value) -> Result<T, (i64, String)> {
@@ -933,6 +981,185 @@ fn tool_definitions() -> Vec<Value> {
     ]
 }
 
+fn prompt_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "daily_mastery_drill",
+            "description": "Generate a focused STEM daily mastery practice worksheet with paired questions and step-by-step answers.",
+            "arguments": [
+                {
+                    "name": "topic",
+                    "description": "Core STEM topic or learning objective for the drill (e.g., 'Integration by Parts', 'Stoichiometry').",
+                    "required": true
+                },
+                {
+                    "name": "subject",
+                    "description": "Academic subject area (e.g., 'Mathematics', 'Physics', 'Chemistry'). Defaults to 'STEM'.",
+                    "required": false
+                },
+                {
+                    "name": "question_count",
+                    "description": "Target number of practice questions to generate. Defaults to 6.",
+                    "required": false
+                },
+                {
+                    "name": "difficulty",
+                    "description": "Difficulty profile (e.g., 'foundational', 'intermediate', 'challenging', or 'progressive'). Defaults to 'progressive'.",
+                    "required": false
+                }
+            ]
+        }),
+        json!({
+            "name": "worked_example_sheet",
+            "description": "Generate a guided STEM worked-example study sheet pairing annotated solutions with follow-up practice.",
+            "arguments": [
+                {
+                    "name": "topic",
+                    "description": "Core STEM topic to teach through worked examples (e.g., 'Eigenvalues and Eigenvectors').",
+                    "required": true
+                },
+                {
+                    "name": "subject",
+                    "description": "Academic subject area (e.g., 'Mathematics', 'Physics', 'Computer Science'). Defaults to 'STEM'.",
+                    "required": false
+                }
+            ]
+        }),
+        json!({
+            "name": "exam_review_set",
+            "description": "Generate a timed STEM exam review problem set with point allocations, synthesis problems, and full answer keys.",
+            "arguments": [
+                {
+                    "name": "topic",
+                    "description": "Unit or exam coverage topic (e.g., 'Electromagnetism', 'Multivariable Calculus Midterm').",
+                    "required": true
+                },
+                {
+                    "name": "subject",
+                    "description": "Academic subject area (e.g., 'Physics', 'Mathematics', 'Chemistry'). Defaults to 'STEM'.",
+                    "required": false
+                },
+                {
+                    "name": "duration",
+                    "description": "Target completion time for the review set (e.g., '45 minutes', '60 minutes'). Defaults to '45 minutes'.",
+                    "required": false
+                }
+            ]
+        }),
+    ]
+}
+
+fn prompt_arg(args: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+    args.get(key).and_then(|v| match v {
+        Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
+    })
+}
+
+fn render_prompt(
+    name: &str,
+    args: &serde_json::Map<String, Value>,
+) -> Result<(&'static str, String), String> {
+    match name {
+        "daily_mastery_drill" => {
+            let topic = prompt_arg(args, "topic")
+                .ok_or_else(|| "Missing required prompt argument: topic".to_string())?;
+            let subject = prompt_arg(args, "subject").unwrap_or_else(|| "STEM".to_string());
+            let question_count =
+                prompt_arg(args, "question_count").unwrap_or_else(|| "6".to_string());
+            let difficulty =
+                prompt_arg(args, "difficulty").unwrap_or_else(|| "progressive".to_string());
+
+            let text = format!(
+                "Create a Daily Mastery Drill worksheet in DailyMasteryWorksheet using the MCP tools.\n\
+                 \n\
+                 Parameters:\n\
+                 - Topic: {topic}\n\
+                 - Subject: {subject}\n\
+                 - Question count: {question_count}\n\
+                 - Difficulty: {difficulty}\n\
+                 \n\
+                 Workflow:\n\
+                 1. Call `create_worksheet` with clear metadata (title, subject, and relevant tags).\n\
+                 2. Call `add_blocks_batch` to populate the worksheet with:\n\
+                    - Logical `section` blocks grouping warm-up, core practice, and mastery check items.\n\
+                    - {question_count} `question` blocks using valid LaTeX math delimiters (`$...$` for inline math, `$$...$$` for display math) and clear point values.\n\
+                    - Matching `answer` blocks referencing each question's `question_id`, with concise `steps` and a clear `final_answer`.\n\
+                 3. Call `validate_worksheet` and fix any diagnostics until `valid` is true."
+            );
+
+            Ok((
+                "Focused STEM daily mastery practice drill with paired questions and step-by-step solutions.",
+                text,
+            ))
+        }
+        "worked_example_sheet" => {
+            let topic = prompt_arg(args, "topic")
+                .ok_or_else(|| "Missing required prompt argument: topic".to_string())?;
+            let subject = prompt_arg(args, "subject").unwrap_or_else(|| "STEM".to_string());
+
+            let text = format!(
+                "Create a Worked Example Study Sheet in DailyMasteryWorksheet using the MCP tools.\n\
+                 \n\
+                 Parameters:\n\
+                 - Topic: {topic}\n\
+                 - Subject: {subject}\n\
+                 \n\
+                 Workflow:\n\
+                 1. Call `create_worksheet` with clear metadata (title, subject, and relevant tags).\n\
+                 2. Call `add_blocks_batch` to structure the sheet with:\n\
+                    - A brief conceptual overview (`section` + instructional notes/formulas using valid LaTeX math delimiters `$...$` / `$$...$$`).\n\
+                    - 2-3 fully worked examples showing step-by-step reasoning and highlighting common pitfalls.\n\
+                    - 3-4 guided \"Try It Yourself\" `question` blocks paired with matching `answer` blocks (`question_id`, `steps`, `final_answer`).\n\
+                 3. Call `validate_worksheet` and resolve any diagnostics until `valid` is true."
+            );
+
+            Ok((
+                "Guided STEM worked-example study sheet pairing annotated solutions with follow-up practice.",
+                text,
+            ))
+        }
+        "exam_review_set" => {
+            let topic = prompt_arg(args, "topic")
+                .ok_or_else(|| "Missing required prompt argument: topic".to_string())?;
+            let subject = prompt_arg(args, "subject").unwrap_or_else(|| "STEM".to_string());
+            let duration = prompt_arg(args, "duration").unwrap_or_else(|| "45 minutes".to_string());
+
+            let text = format!(
+                "Create a timed Exam Review Set in DailyMasteryWorksheet using the MCP tools.\n\
+                 \n\
+                 Parameters:\n\
+                 - Topic: {topic}\n\
+                 - Subject: {subject}\n\
+                 - Target duration: {duration}\n\
+                 \n\
+                 Workflow:\n\
+                 1. Call `create_worksheet` with exam-style metadata (title, subject, tags, and duration context).\n\
+                 2. Call `add_blocks_batch` to build a balanced review set calibrated for {duration}:\n\
+                    - Organize into `section` blocks (e.g., Concept Check, Core Problem Solving, Synthesis & Application).\n\
+                    - Assign realistic `points` to every `question` block so the total reflects the {duration} scope.\n\
+                    - Include complete `answer` blocks linked via `question_id` with rubric-ready `steps` and `final_answer` using valid LaTeX math (`$...$` / `$$...$$`).\n\
+                 3. Call `validate_worksheet` and resolve any diagnostics until `valid` is true."
+            );
+
+            Ok((
+                "Timed STEM exam review problem set with point allocations and rubric-ready solutions.",
+                text,
+            ))
+        }
+        unknown => Err(format!("Unknown prompt: {unknown}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -984,6 +1211,7 @@ mod tests {
         assert_eq!(init_resp["result"]["serverInfo"]["name"], json!("dmw-mcp"));
         assert!(init_resp["result"]["capabilities"]["tools"].is_object());
         assert!(init_resp["result"]["capabilities"]["resources"].is_object());
+        assert!(init_resp["result"]["capabilities"]["prompts"].is_object());
 
         // notifications/initialized returns no response
         let notif_line = serde_json::to_string(&json!({
@@ -1192,5 +1420,137 @@ mod tests {
         assert_eq!(exported["ok"], json!(true));
         let tex_path = PathBuf::from(exported["tex_path"].as_str().unwrap());
         assert!(tex_path.is_file());
+    }
+
+    #[test]
+    fn mcp_prompts_list_and_get() {
+        let dir = tempdir().unwrap();
+        let repo = WorksheetRepository::open(dir.path().join("prompts_test.db")).unwrap();
+        let server = McpServer::new(repo);
+
+        // prompts/list returns all 3 curated STEM templates
+        let list_resp = send(
+            &server,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "prompts/list" }),
+        );
+        assert!(list_resp.get("error").is_none());
+        let prompts = list_resp["result"]["prompts"].as_array().unwrap();
+        assert_eq!(prompts.len(), 3);
+        let names: Vec<&str> = prompts
+            .iter()
+            .map(|p| p["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "daily_mastery_drill",
+                "worked_example_sheet",
+                "exam_review_set"
+            ]
+        );
+
+        // prompts/get: daily_mastery_drill with all args
+        let drill_resp = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "prompts/get",
+                "params": {
+                    "name": "daily_mastery_drill",
+                    "arguments": {
+                        "topic": "Integration by Parts",
+                        "subject": "Calculus",
+                        "question_count": "8",
+                        "difficulty": "challenging"
+                    }
+                }
+            }),
+        );
+        assert!(drill_resp.get("error").is_none());
+        let drill_text = drill_resp["result"]["messages"][0]["content"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(drill_text.contains("Integration by Parts"));
+        assert!(drill_text.contains("Calculus"));
+        assert!(drill_text.contains("8"));
+        assert!(drill_text.contains("challenging"));
+
+        // prompts/get: worked_example_sheet with required arg only
+        let worked_resp = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "prompts/get",
+                "params": {
+                    "name": "worked_example_sheet",
+                    "arguments": {
+                        "topic": "Stoichiometry"
+                    }
+                }
+            }),
+        );
+        assert!(worked_resp.get("error").is_none());
+        let worked_text = worked_resp["result"]["messages"][0]["content"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(worked_text.contains("Stoichiometry"));
+        assert!(worked_text.contains("STEM"));
+
+        // prompts/get: exam_review_set with custom duration
+        let exam_resp = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "prompts/get",
+                "params": {
+                    "name": "exam_review_set",
+                    "arguments": {
+                        "topic": "Electromagnetism",
+                        "subject": "Physics",
+                        "duration": "60 minutes"
+                    }
+                }
+            }),
+        );
+        assert!(exam_resp.get("error").is_none());
+        let exam_text = exam_resp["result"]["messages"][0]["content"]["text"]
+            .as_str()
+            .unwrap();
+        assert!(exam_text.contains("Electromagnetism"));
+        assert!(exam_text.contains("Physics"));
+        assert!(exam_text.contains("60 minutes"));
+
+        // prompts/get: missing required `topic` returns ERR_INVALID_PARAMS
+        let missing_topic = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "prompts/get",
+                "params": {
+                    "name": "daily_mastery_drill",
+                    "arguments": { "subject": "Physics" }
+                }
+            }),
+        );
+        assert_eq!(missing_topic["error"]["code"], json!(ERR_INVALID_PARAMS));
+
+        // prompts/get: unknown prompt returns ERR_INVALID_PARAMS
+        let unknown_prompt = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "prompts/get",
+                "params": {
+                    "name": "nonexistent_prompt",
+                    "arguments": { "topic": "Algebra" }
+                }
+            }),
+        );
+        assert_eq!(unknown_prompt["error"]["code"], json!(ERR_INVALID_PARAMS));
     }
 }
