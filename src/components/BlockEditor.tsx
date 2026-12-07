@@ -454,6 +454,7 @@ export function BlockEditor() {
                           metadata: { ...doc.metadata, title: e.target.value },
                         }))
                       }
+                      placeholder="Untitled Worksheet"
                       className="mt-1 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-900 focus:border-slate-400 focus:outline-none"
                     />
                   </label>

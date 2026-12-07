@@ -212,12 +212,8 @@ fn create_worksheet(
     with_starter: Option<bool>,
 ) -> Result<WorksheetDocument, String> {
     let repo = open_repo()?;
-    let clean_title = if title.trim().is_empty() {
-        "Untitled Worksheet".to_string()
-    } else {
-        title.trim().to_string()
-    };
-    let blocks = if with_starter.unwrap_or(true) {
+    let clean_title = title.trim().to_string();
+    let blocks = if with_starter.unwrap_or(false) {
         starter_blocks()
     } else {
         Vec::new()
