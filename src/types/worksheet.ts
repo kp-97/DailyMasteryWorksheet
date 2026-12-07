@@ -197,3 +197,8 @@ export interface AppInfo {
   latex_version: string;
   repository: string;
 }
+
+export interface ExportBothResult {
+  student_pdf_path: string;
+  answer_key_pdf_path: string;
+}

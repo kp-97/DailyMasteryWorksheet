@@ -1,7 +1,8 @@
+use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
 
 use base64::Engine as _;
-use dmw_core::paths::{app_data_dir, default_db_path, tectonic_cache_dir};
+use dmw_core::paths::{app_data_dir, assets_dir, default_db_path, tectonic_cache_dir};
 use dmw_core::schema::{
     AnswerBlock, Block, DefinitionBlock, Diagnostic, DiagnosticSeverity, Difficulty, ExportMode,
     Folder, NotationItem, QuestionBlock, WorksheetDocument, WorksheetMetadata, WorksheetSummary,
@@ -40,6 +41,139 @@ pub struct McpConfigInfo {
 pub struct CompiledPreview {
     pub result: CompileResult,
     pub pdf_base64: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExportBothResult {
+    pub student_pdf_path: String,
+    pub answer_key_pdf_path: String,
+}
+
+fn slugify_title(input: &str) -> String {
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in input.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+    }
+    let trimmed = slug.trim_matches('-');
+    let truncated: String = trimmed.chars().take(60).collect();
+    let final_slug = truncated.trim_end_matches('-');
+    if final_slug.is_empty() {
+        "worksheet".to_string()
+    } else {
+        final_slug.to_string()
+    }
+}
+
+fn compile_error_summary(result: &CompileResult) -> String {
+    let summary = result
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == DiagnosticSeverity::Error)
+        .map(|d| d.message.as_str())
+        .collect::<Vec<_>>()
+        .join("; ");
+    if summary.is_empty() {
+        "LaTeX compilation failed.".to_string()
+    } else {
+        summary
+    }
+}
+
+fn collect_asset_files(root: &Path, current: &Path, out: &mut Vec<(String, PathBuf)>) {
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            collect_asset_files(root, &path, out);
+        } else if path.is_file() {
+            if let Ok(rel) = path.strip_prefix(root) {
+                let rel_str = rel
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().to_string())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                if !rel_str.is_empty() {
+                    out.push((rel_str, path));
+                }
+            }
+        }
+    }
+}
+
+pub fn build_zip_bundle_bytes(
+    doc: &WorksheetDocument,
+    mode: ExportMode,
+    interactive_forms: bool,
+    assets_root: Option<&Path>,
+) -> Result<Vec<u8>, String> {
+    let diags = validate_worksheet(doc);
+    if has_errors(&diags) {
+        let summary = diags
+            .iter()
+            .filter(|d| d.severity == DiagnosticSeverity::Error)
+            .map(|d| d.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(format!("Validation failed: {summary}"));
+    }
+
+    let tex_source = render_worksheet_latex(doc, mode, Some(interactive_forms))
+        .map_err(|e| format!("Failed to render LaTeX: {e}"))?;
+    let json_source = serde_json::to_string_pretty(doc)
+        .map_err(|e| format!("Failed to serialize worksheet JSON: {e}"))?;
+
+    let cursor = Cursor::new(Vec::new());
+    let mut writer = zip::ZipWriter::new(cursor);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+
+    writer
+        .start_file("worksheet.tex", options)
+        .map_err(|e| format!("Failed to add worksheet.tex to zip: {e}"))?;
+    writer
+        .write_all(tex_source.as_bytes())
+        .map_err(|e| format!("Failed to write worksheet.tex to zip: {e}"))?;
+
+    writer
+        .start_file("worksheet.dmw.json", options)
+        .map_err(|e| format!("Failed to add worksheet.dmw.json to zip: {e}"))?;
+    writer
+        .write_all(json_source.as_bytes())
+        .map_err(|e| format!("Failed to write worksheet.dmw.json to zip: {e}"))?;
+
+    if let Some(root) = assets_root {
+        let doc_assets_dir = root.join(&doc.id);
+        if doc_assets_dir.is_dir() {
+            let mut files = Vec::new();
+            collect_asset_files(&doc_assets_dir, &doc_assets_dir, &mut files);
+            for (rel_path, full_path) in files {
+                let bytes = std::fs::read(&full_path)
+                    .map_err(|e| format!("Failed to read asset '{}': {e}", full_path.display()))?;
+                let zip_entry = format!("assets/{rel_path}");
+                writer
+                    .start_file(&zip_entry, options)
+                    .map_err(|e| format!("Failed to add asset '{zip_entry}' to zip: {e}"))?;
+                writer
+                    .write_all(&bytes)
+                    .map_err(|e| format!("Failed to write asset '{zip_entry}' to zip: {e}"))?;
+            }
+        }
+    }
+
+    let cursor = writer
+        .finish()
+        .map_err(|e| format!("Failed to finalize zip archive: {e}"))?;
+    Ok(cursor.into_inner())
 }
 
 fn open_repo() -> Result<WorksheetRepository, String> {
@@ -433,6 +567,94 @@ async fn export_worksheet_cmd(
     }
 }
 
+#[tauri::command]
+async fn export_both_pdfs_cmd(
+    doc: WorksheetDocument,
+    answer_key_mode: ExportMode,
+    interactive_forms: bool,
+    output_dir: String,
+) -> Result<ExportBothResult, String> {
+    let out_dir = PathBuf::from(&output_dir);
+    std::fs::create_dir_all(&out_dir)
+        .map_err(|e| format!("Failed to create output directory: {e}"))?;
+
+    let slug = slugify_title(&doc.metadata.title);
+    let student_dest = out_dir.join(format!("{slug}-student.pdf"));
+    let answer_key_dest = out_dir.join(format!("{slug}-answer-key.pdf"));
+
+    let doc_student = doc.clone();
+    let student_result = tauri::async_runtime::spawn_blocking(move || {
+        compile_worksheet(&doc_student, ExportMode::Student, Some(interactive_forms))
+    })
+    .await
+    .map_err(|e| format!("Student PDF compilation task failed: {e}"))?;
+
+    if !student_result.ok {
+        return Err(format!(
+            "Student PDF failed: {}",
+            compile_error_summary(&student_result)
+        ));
+    }
+
+    let student_compiled = student_result
+        .pdf_path
+        .ok_or_else(|| "Student compiled PDF path missing from result.".to_string())?;
+    std::fs::copy(Path::new(&student_compiled), &student_dest)
+        .map_err(|e| format!("Failed to copy Student PDF to destination: {e}"))?;
+
+    let doc_key = doc;
+    let key_result = tauri::async_runtime::spawn_blocking(move || {
+        compile_worksheet(&doc_key, answer_key_mode, Some(false))
+    })
+    .await
+    .map_err(|e| format!("Answer Key PDF compilation task failed: {e}"))?;
+
+    if !key_result.ok {
+        return Err(format!(
+            "Answer Key PDF failed: {}",
+            compile_error_summary(&key_result)
+        ));
+    }
+
+    let key_compiled = key_result
+        .pdf_path
+        .ok_or_else(|| "Answer Key compiled PDF path missing from result.".to_string())?;
+    std::fs::copy(Path::new(&key_compiled), &answer_key_dest)
+        .map_err(|e| format!("Failed to copy Answer Key PDF to destination: {e}"))?;
+
+    Ok(ExportBothResult {
+        student_pdf_path: student_dest.to_string_lossy().to_string(),
+        answer_key_pdf_path: answer_key_dest.to_string_lossy().to_string(),
+    })
+}
+
+#[tauri::command]
+async fn export_zip_bundle_cmd(
+    doc: WorksheetDocument,
+    mode: ExportMode,
+    interactive_forms: bool,
+    destination_path: String,
+) -> Result<String, String> {
+    let dest = PathBuf::from(&destination_path);
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create destination directory: {e}"))?;
+        }
+    }
+
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let assets_root = assets_dir();
+        build_zip_bundle_bytes(&doc, mode, interactive_forms, Some(&assets_root))
+    })
+    .await
+    .map_err(|e| format!("Zip bundle task failed: {e}"))??;
+
+    std::fs::write(&dest, bytes).map_err(|e| format!("Failed to write .zip bundle: {e}"))?;
+
+    Ok(destination_path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -463,7 +685,83 @@ pub fn run() {
             validate_worksheet_cmd,
             compile_worksheet_cmd,
             export_worksheet_cmd,
+            export_both_pdfs_cmd,
+            export_zip_bundle_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DailyMasteryWorksheet");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read as _;
+
+    fn sample_doc() -> WorksheetDocument {
+        WorksheetDocument::new(
+            WorksheetMetadata {
+                title: "Derivative Mastery".to_string(),
+                subtitle: None,
+                subject: "Calculus".to_string(),
+                tags: vec!["calculus".to_string()],
+                author: None,
+                date: None,
+                show_student_header: true,
+                duration: Some("20 min".to_string()),
+                instructions: None,
+                header_left: None,
+                header_center: None,
+                header_right: None,
+                footer_left: None,
+                footer_center: None,
+                footer_right: None,
+            },
+            None,
+            starter_blocks(),
+        )
+    }
+
+    #[test]
+    fn build_zip_bundle_bytes_contains_tex_json_and_assets() {
+        let doc = sample_doc();
+        let temp_root = std::env::temp_dir().join(format!("dmw_zip_test_{}", doc.id));
+        let doc_assets = temp_root.join(&doc.id);
+        std::fs::create_dir_all(&doc_assets).expect("create temp assets dir");
+        std::fs::write(doc_assets.join("diagram.svg"), b"<svg></svg>").expect("write dummy asset");
+
+        let bytes = build_zip_bundle_bytes(&doc, ExportMode::Student, true, Some(&temp_root))
+            .expect("build zip bundle");
+
+        let _ = std::fs::remove_dir_all(&temp_root);
+
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).expect("open zip archive");
+
+        let mut tex_content = String::new();
+        archive
+            .by_name("worksheet.tex")
+            .expect("worksheet.tex present")
+            .read_to_string(&mut tex_content)
+            .expect("read worksheet.tex");
+        assert!(tex_content.contains("\\documentclass"));
+        assert!(tex_content.contains("\\end{document}"));
+
+        let mut json_content = String::new();
+        archive
+            .by_name("worksheet.dmw.json")
+            .expect("worksheet.dmw.json present")
+            .read_to_string(&mut json_content)
+            .expect("read worksheet.dmw.json");
+        let parsed: WorksheetDocument =
+            serde_json::from_str(&json_content).expect("valid worksheet json");
+        assert_eq!(parsed.id, doc.id);
+        assert_eq!(parsed.metadata.title, "Derivative Mastery");
+
+        let mut asset_content = Vec::new();
+        archive
+            .by_name("assets/diagram.svg")
+            .expect("assets/diagram.svg present")
+            .read_to_end(&mut asset_content)
+            .expect("read asset");
+        assert_eq!(asset_content, b"<svg></svg>");
+    }
 }
