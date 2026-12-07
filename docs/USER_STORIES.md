@@ -23,8 +23,9 @@ This document catalogs user stories across all personas—**Educators**, **Stude
 | **US-ED-05** | As an educator, I want to filter my library by subject or tags so that I can browse worksheets for a specific course or unit. | `Planned` |
 | **US-ED-06** | As an educator, I want to save and reuse favorite Definitions or Questions in a reusable block library / question bank across multiple worksheets. | `Planned` |
 | **US-ED-07** | As an educator, I want to import and export portable `.dmw.json` worksheet files so that I can back up or share editable worksheets with colleagues. | `Planned` |
-| **US-ED-07a** | As an educator, I want to create and delete folders by right-clicking on the left pane so that I can structure my library by class, term, or topic. | `Planned` |
-| **US-ED-07b** | As an educator, I want to organise my documents by dragging and dropping them into folders so that managing large sets of worksheets stays effortless. | `Planned` |
+| **US-ED-07a** | As an educator, I want to create and delete folders (including embedded/nested subfolders) by right-clicking on the left pane so that I can structure my library by class, term, or topic. | `Planned` |
+| **US-ED-07b** | As an educator, I want to organise my documents and folders by dragging and dropping them into, out of, or between any folder so that managing large sets of worksheets stays effortless. | `Planned` |
+| **US-ED-07c** | As an educator, I want to mount a local folder from my computer into the app so that my nested folder structure, `.dmw.json`, `.tex`, and compiled `.pdf` files stay synced directly with my filesystem. | `Planned` |
 
 ---
 

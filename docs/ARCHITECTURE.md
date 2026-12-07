@@ -294,6 +294,24 @@ CREATE TABLE worksheets (
 CREATE INDEX idx_worksheets_updated ON worksheets(updated_at DESC);
 ```
 
+### Mounted Workspace Folder Sync (Planned — Issue #44)
+
+To let educators keep their worksheets in OneDrive, Google Drive, Dropbox, Git, or normal OS folders, the storage layer will support mounting a user-chosen local directory:
+
+```text
+<mounted_workspace_dir>/
+├── Calculus/
+│   ├── Integration/
+│   │   ├── integration-by-parts.dmw.json   # Canonical Block IR (source of truth)
+│   │   ├── integration-by-parts.tex        # Auto-synced generated LaTeX
+│   │   └── integration-by-parts.pdf        # Auto-synced compiled Student PDF
+│   └── derivatives.dmw.json
+└── unfiled-drill.dmw.json
+```
+
+- **1:1 OS Folder Tree:** Nested folders in the sidebar mirror real directories on disk; dragging a worksheet or folder moves the real file set (`.dmw.json` + `.tex` + `.pdf`) or directory together.
+- **SQLite as Local Index / Cache:** SQLite continues to provide fast search, revisioning, and concurrent UI/MCP access while syncing bidirectionally with the mounted directory.
+
 ---
 
 ## 8. Security & Sandboxing

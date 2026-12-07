@@ -1,24 +1,32 @@
 import { create } from "zustand";
 import {
   compileWorksheetCmd,
+  createFolder,
   createWorksheet,
+  deleteFolder,
   deleteWorksheet,
   duplicateWorksheet,
   getEngineStatus,
   getWorksheet,
+  listFolders,
   listWorksheets,
+  moveFolder,
+  moveWorksheetToFolder,
+  renameFolder,
   saveWorksheet,
 } from "../lib/api";
 import type {
   CompiledPreview,
   EngineStatus,
   ExportMode,
+  Folder,
   WorksheetDocument,
   WorksheetSummary,
 } from "../types/worksheet";
 
 interface WorksheetState {
   summaries: WorksheetSummary[];
+  folders: Folder[];
   activeDoc: WorksheetDocument | null;
   loadingLibrary: boolean;
   saving: boolean;
@@ -36,6 +44,11 @@ interface WorksheetState {
   createNewWorksheet: (title?: string, subject?: string) => Promise<void>;
   duplicateExisting: (id: string) => Promise<void>;
   deleteExisting: (id: string) => Promise<void>;
+  createNewFolder: (name: string, parentId?: string | null) => Promise<Folder | null>;
+  renameExistingFolder: (id: string, name: string) => Promise<void>;
+  moveExistingFolder: (id: string, parentId: string | null) => Promise<void>;
+  deleteExistingFolder: (id: string) => Promise<void>;
+  moveWorksheet: (worksheetId: string, folderId: string | null) => Promise<void>;
   updateActiveDoc: (updater: (doc: WorksheetDocument) => WorksheetDocument) => void;
   setExportMode: (mode: ExportMode) => void;
   setInteractiveForms: (enabled: boolean) => void;
@@ -50,6 +63,7 @@ let isLocalSaving = false;
 
 export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   summaries: [],
+  folders: [],
   activeDoc: null,
   loadingLibrary: false,
   saving: false,
@@ -64,11 +78,12 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   init: async () => {
     set({ loadingLibrary: true, errorMessage: null });
     try {
-      const [engineStatus, summaries] = await Promise.all([
+      const [engineStatus, summaries, folders] = await Promise.all([
         getEngineStatus(),
         listWorksheets(),
+        listFolders(),
       ]);
-      set({ engineStatus, summaries });
+      set({ engineStatus, summaries, folders });
 
       if (summaries.length > 0) {
         await get().selectWorksheet(summaries[0].id);
@@ -97,8 +112,11 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
 
   refreshLibrary: async () => {
     try {
-      const summaries = await listWorksheets();
-      set({ summaries });
+      const [summaries, folders] = await Promise.all([
+        listWorksheets(),
+        listFolders(),
+      ]);
+      set({ summaries, folders });
     } catch {
       // Non-fatal during background refresh.
     }
@@ -186,6 +204,81 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       set({
         errorMessage:
           err instanceof Error ? err.message : "Failed to delete worksheet.",
+      });
+    }
+  },
+
+  createNewFolder: async (name: string, parentId?: string | null) => {
+    set({ errorMessage: null });
+    try {
+      const created = await createFolder(name, parentId ?? null);
+      const folders = await listFolders();
+      set({ folders });
+      return created;
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to create folder.",
+      });
+      return null;
+    }
+  },
+
+  renameExistingFolder: async (id: string, name: string) => {
+    set({ errorMessage: null });
+    try {
+      await renameFolder(id, name);
+      const folders = await listFolders();
+      set({ folders });
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to rename folder.",
+      });
+    }
+  },
+
+  moveExistingFolder: async (id: string, parentId: string | null) => {
+    set({ errorMessage: null });
+    try {
+      await moveFolder(id, parentId);
+      const folders = await listFolders();
+      set({ folders });
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to move folder.",
+      });
+    }
+  },
+
+  deleteExistingFolder: async (id: string) => {
+    set({ errorMessage: null });
+    try {
+      await deleteFolder(id);
+      const [folders, summaries] = await Promise.all([
+        listFolders(),
+        listWorksheets(),
+      ]);
+      set({ folders, summaries });
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to delete folder.",
+      });
+    }
+  },
+
+  moveWorksheet: async (worksheetId: string, folderId: string | null) => {
+    set({ errorMessage: null });
+    try {
+      await moveWorksheetToFolder(worksheetId, folderId);
+      const summaries = await listWorksheets();
+      set({ summaries });
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to move worksheet.",
       });
     }
   },
@@ -284,9 +377,12 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   pollForExternalUpdates: async () => {
     if (isLocalSaving || saveTimer !== null) return;
     try {
-      const summaries = await listWorksheets();
+      const [summaries, folders] = await Promise.all([
+        listWorksheets(),
+        listFolders(),
+      ]);
       const { activeDoc } = get();
-      set({ summaries });
+      set({ summaries, folders });
 
       if (!activeDoc) return;
       const matching = summaries.find((s) => s.id === activeDoc.id);
