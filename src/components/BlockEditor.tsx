@@ -492,8 +492,10 @@ export function BlockEditor() {
                       )}
                       <span>Header &amp; Footer</span>
                       {(activeDoc.metadata.header_left ||
+                        activeDoc.metadata.header_center ||
                         activeDoc.metadata.header_right ||
                         activeDoc.metadata.footer_left ||
+                        activeDoc.metadata.footer_center ||
                         activeDoc.metadata.footer_right) && (
                         <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
                           Custom
@@ -506,7 +508,7 @@ export function BlockEditor() {
                   </button>
 
                   {headerFooterExpanded && (
-                    <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <label className="block">
                         <span className="text-[11px] font-medium text-slate-600">
                           Header Left
@@ -523,7 +525,28 @@ export function BlockEditor() {
                               },
                             }))
                           }
-                          placeholder="Default: worksheet title"
+                          placeholder="Default: title"
+                          className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-slate-600">
+                          Header Center
+                        </span>
+                        <input
+                          type="text"
+                          value={activeDoc.metadata.header_center ?? ""}
+                          onChange={(e) =>
+                            updateActiveDoc((doc) => ({
+                              ...doc,
+                              metadata: {
+                                ...doc.metadata,
+                                header_center: e.target.value || null,
+                              },
+                            }))
+                          }
+                          placeholder="Default: blank"
                           className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
                         />
                       </label>
@@ -544,7 +567,7 @@ export function BlockEditor() {
                               },
                             }))
                           }
-                          placeholder="Default: export mode label"
+                          placeholder="Default: mode"
                           className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
                         />
                       </label>
@@ -566,6 +589,27 @@ export function BlockEditor() {
                             }))
                           }
                           placeholder="Default: subject"
+                          className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-slate-600">
+                          Footer Center
+                        </span>
+                        <input
+                          type="text"
+                          value={activeDoc.metadata.footer_center ?? ""}
+                          onChange={(e) =>
+                            updateActiveDoc((doc) => ({
+                              ...doc,
+                              metadata: {
+                                ...doc.metadata,
+                                footer_center: e.target.value || null,
+                              },
+                            }))
+                          }
+                          placeholder="Default: blank"
                           className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
                         />
                       </label>

@@ -71,11 +71,17 @@ pub fn validate_worksheet(doc: &WorksheetDocument) -> Vec<Diagnostic> {
     if let Some(hl) = &doc.metadata.header_left {
         check_text_safety(None, "metadata.header_left", hl, &mut diagnostics);
     }
+    if let Some(hc) = &doc.metadata.header_center {
+        check_text_safety(None, "metadata.header_center", hc, &mut diagnostics);
+    }
     if let Some(hr) = &doc.metadata.header_right {
         check_text_safety(None, "metadata.header_right", hr, &mut diagnostics);
     }
     if let Some(fl) = &doc.metadata.footer_left {
         check_text_safety(None, "metadata.footer_left", fl, &mut diagnostics);
+    }
+    if let Some(fc) = &doc.metadata.footer_center {
+        check_text_safety(None, "metadata.footer_center", fc, &mut diagnostics);
     }
     if let Some(fr) = &doc.metadata.footer_right {
         check_text_safety(None, "metadata.footer_right", fr, &mut diagnostics);
@@ -446,8 +452,10 @@ mod tests {
                 duration: None,
                 instructions: None,
                 header_left: None,
+                header_center: None,
                 header_right: None,
                 footer_left: None,
+                footer_center: None,
                 footer_right: None,
             },
             None,

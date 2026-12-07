@@ -59,9 +59,13 @@ pub struct WorksheetMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header_left: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_center: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header_right: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer_left: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer_center: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer_right: Option<String>,
 }

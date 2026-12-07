@@ -49,8 +49,10 @@ const CLEAN_MASTERY_TEMPLATE: &str = r#"\documentclass[{{ font_size_pt }}pt,{{ p
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0.4pt}
 \lhead{\small\color{dmwMuted}{{ header_left }}}
+\chead{\small\color{dmwMuted}{{ header_center }}}
 \rhead{\small\color{dmwMuted}{{ header_right }}}
 \lfoot{\small\color{dmwMuted}{{ footer_left }}}
+\cfoot{\small\color{dmwMuted}{{ footer_center }}}
 \rfoot{\small\color{dmwMuted}{{ footer_right }}}
 
 {% raw %}
@@ -472,6 +474,13 @@ pub fn render_worksheet_latex(
         .filter(|s| !s.trim().is_empty())
         .map(escape_latex_math_aware)
         .unwrap_or_else(|| escape_latex_math_aware(&doc.metadata.title));
+    let header_center = doc
+        .metadata
+        .header_center
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(escape_latex_math_aware)
+        .unwrap_or_default();
     let header_right = doc
         .metadata
         .header_right
@@ -486,6 +495,13 @@ pub fn render_worksheet_latex(
         .filter(|s| !s.trim().is_empty())
         .map(escape_latex_math_aware)
         .unwrap_or_else(|| escape_latex_math_aware(&doc.metadata.subject));
+    let footer_center = doc
+        .metadata
+        .footer_center
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(escape_latex_math_aware)
+        .unwrap_or_default();
     let footer_right = doc
         .metadata
         .footer_right
@@ -503,8 +519,10 @@ pub fn render_worksheet_latex(
         margin_mm => doc.layout.margin_mm.max(12),
         accent_hex => accent_hex,
         header_left => header_left,
+        header_center => header_center,
         header_right => header_right,
         footer_left => footer_left,
+        footer_center => footer_center,
         footer_right => footer_right,
         title => escape_latex_math_aware(&doc.metadata.title),
         subtitle => doc.metadata.subtitle.as_deref().map(escape_latex_math_aware),
@@ -623,8 +641,10 @@ mod tests {
                 duration: Some("20 min".to_string()),
                 instructions: Some("Show all steps.".to_string()),
                 header_left: None,
+                header_center: None,
                 header_right: None,
                 footer_left: None,
+                footer_center: None,
                 footer_right: None,
             },
             None,
@@ -689,8 +709,10 @@ mod tests {
     fn default_header_and_footer_render_expected_fallbacks() {
         let tex = render_worksheet_latex(&sample_doc(), ExportMode::Student, None).unwrap();
         assert!(tex.contains(r"\lhead{\small\color{dmwMuted}Derivatives Mastery}"));
+        assert!(tex.contains(r"\chead{\small\color{dmwMuted}}"));
         assert!(tex.contains(r"\rhead{\small\color{dmwMuted}Student Worksheet}"));
         assert!(tex.contains(r"\lfoot{\small\color{dmwMuted}Mathematics}"));
+        assert!(tex.contains(r"\cfoot{\small\color{dmwMuted}}"));
         assert!(tex.contains(r"\rfoot{\small\color{dmwMuted}Page \thepage\ of \pageref{LastPage}}"));
     }
 
@@ -698,14 +720,18 @@ mod tests {
     fn custom_header_and_footer_override_defaults_and_escape_latex() {
         let mut doc = sample_doc();
         doc.metadata.header_left = Some("AP Calc A&B — Unit 2".to_string());
+        doc.metadata.header_center = Some("Term 1 · Week 4".to_string());
         doc.metadata.header_right = Some("100% Mastery $f'(x)$".to_string());
         doc.metadata.footer_left = Some("Dept_Math #1".to_string());
+        doc.metadata.footer_center = Some("Confidential & Draft".to_string());
         doc.metadata.footer_right = Some("Section 3 & 4".to_string());
 
         let tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
         assert!(tex.contains(r"\lhead{\small\color{dmwMuted}AP Calc A\&B — Unit 2}"));
+        assert!(tex.contains(r"\chead{\small\color{dmwMuted}Term 1 · Week 4}"));
         assert!(tex.contains(r"\rhead{\small\color{dmwMuted}100\% Mastery $f'(x)$}"));
         assert!(tex.contains(r"\lfoot{\small\color{dmwMuted}Dept\_Math \#1}"));
+        assert!(tex.contains(r"\cfoot{\small\color{dmwMuted}Confidential \& Draft}"));
         assert!(tex.contains(r"\rfoot{\small\color{dmwMuted}Section 3 \& 4}"));
         assert!(!tex.contains(r"Page \thepage\ of \pageref{LastPage}"));
     }
