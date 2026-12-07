@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowDown,
@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Copy,
   Eye,
+  GripVertical,
   HelpCircle,
   Image as ImageIcon,
   KeyRound,
@@ -18,7 +19,13 @@ import {
   Type,
 } from "lucide-react";
 import { useWorksheetStore } from "../store/useWorksheetStore";
+import { MathSnippetBar } from "./MathSnippetBar";
 import { MathText } from "./MathText";
+import {
+  insertSnippetIntoElement,
+  reorderByInsertionSlot,
+  type MathSnippet,
+} from "../lib/mathSnippets";
 import type {
   Alignment,
   AnswerBlock,
@@ -179,6 +186,22 @@ export function BlockEditor() {
     {}
   );
 
+  // Track last focused text input / textarea for quick-insert LaTeX snippets
+  const lastFocusedInputRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(
+    null
+  );
+
+  // Pointer-based drag-and-drop state (WebView2-safe on Windows)
+  const blockListRef = useRef<HTMLDivElement | null>(null);
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [dropSlot, setDropSlot] = useState<number | null>(null);
+  const pendingDragRef = useRef<{
+    index: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
+
   const diagnosticsByBlock = useMemo(() => {
     const map: Record<string, NonNullable<typeof preview>["result"]["diagnostics"]> = {};
     for (const d of preview?.result.diagnostics ?? []) {
@@ -189,6 +212,109 @@ export function BlockEditor() {
     }
     return map;
   }, [preview?.result.diagnostics]);
+
+  const findDropSlotAtPoint = (x: number, y: number): number | null => {
+    const els = document.elementsFromPoint(x, y);
+    for (const el of els) {
+      const rawIdx = (el as HTMLElement).dataset?.blockIndex;
+      if (rawIdx === undefined) continue;
+      const idx = Number.parseInt(rawIdx, 10);
+      if (Number.isNaN(idx)) continue;
+      const rect = el.getBoundingClientRect();
+      return y < rect.top + rect.height / 2 ? idx : idx + 1;
+    }
+
+    // Fallback when cursor is in the vertical gap between block cards
+    const container = blockListRef.current;
+    if (!container) return null;
+    const containerRect = container.getBoundingClientRect();
+    if (
+      x < containerRect.left - 40 ||
+      x > containerRect.right + 40 ||
+      y < containerRect.top - 40 ||
+      y > containerRect.bottom + 40
+    ) {
+      return null;
+    }
+    const cards = container.querySelectorAll<HTMLElement>("[data-block-index]");
+    for (const card of cards) {
+      const idx = Number.parseInt(card.dataset.blockIndex ?? "", 10);
+      if (Number.isNaN(idx)) continue;
+      const rect = card.getBoundingClientRect();
+      if (y < rect.top + rect.height / 2) {
+        return idx;
+      }
+    }
+    return cards.length > 0 ? cards.length : null;
+  };
+
+  useEffect(() => {
+    const cancelDrag = () => {
+      pendingDragRef.current = null;
+      setDraggingIndex(null);
+      setDragPos(null);
+      setDropSlot(null);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const pending = pendingDragRef.current;
+      if (pending && draggingIndex === null) {
+        const dx = e.clientX - pending.startX;
+        const dy = e.clientY - pending.startY;
+        if (Math.hypot(dx, dy) >= 4) {
+          setDraggingIndex(pending.index);
+          setDragPos({ x: e.clientX, y: e.clientY });
+          setDropSlot(findDropSlotAtPoint(e.clientX, e.clientY));
+        }
+        return;
+      }
+
+      if (draggingIndex !== null) {
+        setDragPos({ x: e.clientX, y: e.clientY });
+        setDropSlot(findDropSlotAtPoint(e.clientX, e.clientY));
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const activeIndex = draggingIndex;
+      pendingDragRef.current = null;
+      if (activeIndex === null) return;
+
+      const finalSlot = findDropSlotAtPoint(e.clientX, e.clientY) ?? dropSlot;
+      setDraggingIndex(null);
+      setDragPos(null);
+      setDropSlot(null);
+
+      if (finalSlot !== null) {
+        updateActiveDoc((doc) => {
+          const reordered = reorderByInsertionSlot(
+            doc.blocks,
+            activeIndex,
+            finalSlot
+          );
+          if (!reordered) return doc;
+          return { ...doc, blocks: reordered };
+        });
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && (draggingIndex !== null || pendingDragRef.current)) {
+        cancelDrag();
+      }
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", cancelDrag);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", cancelDrag);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  });
 
   if (!activeDoc) {
     return (
@@ -251,8 +377,45 @@ export function BlockEditor() {
     }));
   }
 
+  function handleFocusCapture(e: React.FocusEvent<HTMLElement>) {
+    const target = e.target;
+    if (
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLInputElement &&
+        (target.type === "text" || target.type === "search" || target.type === ""))
+    ) {
+      lastFocusedInputRef.current = target;
+    }
+  }
+
+  function handleInsertSnippet(snippet: MathSnippet): boolean {
+    const el = lastFocusedInputRef.current;
+    if (!el || !el.isConnected || el.disabled || el.readOnly) {
+      return false;
+    }
+    insertSnippetIntoElement(el, snippet);
+    return true;
+  }
+
+  function beginBlockDrag(e: React.PointerEvent, index: number) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pendingDragRef.current = {
+      index,
+      startX: e.clientX,
+      startY: e.clientY,
+    };
+  }
+
+  const draggingBlock =
+    draggingIndex !== null ? activeDoc.blocks[draggingIndex] ?? null : null;
+
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/70">
+    <section
+      onFocusCapture={handleFocusCapture}
+      className="flex h-full min-w-0 flex-1 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/70"
+    >
       <div className="flex-1 overflow-y-auto p-4 sm:p-5">
         <div className="mx-auto max-w-3xl space-y-4">
           {/* Worksheet Header & Layout Settings */}
@@ -671,6 +834,9 @@ export function BlockEditor() {
             })}
           </div>
 
+          {/* Quick-Insert LaTeX Math Snippet Palette */}
+          <MathSnippetBar onInsert={handleInsertSnippet} />
+
           {/* Ordered Block List */}
           {activeDoc.blocks.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
@@ -680,57 +846,99 @@ export function BlockEditor() {
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div
+              ref={blockListRef}
+              className={`space-y-3 ${draggingIndex !== null ? "select-none" : ""}`}
+            >
               {activeDoc.blocks.map((block, index) => {
                 const meta = BLOCK_META[block.type];
                 const Icon = meta.icon;
                 const isCollapsed = !!collapsedIds[block.id];
                 const showPreview = mathPreviewIds[block.id] ?? true;
                 const blockDiags = diagnosticsByBlock[block.id] ?? [];
+                const isDraggedCard = draggingIndex === index;
+                const isValidDropSlot =
+                  draggingIndex !== null &&
+                  dropSlot !== null &&
+                  dropSlot !== draggingIndex &&
+                  dropSlot !== draggingIndex + 1;
+                const showTopIndicator = isValidDropSlot && dropSlot === index;
+                const showBottomIndicator =
+                  isValidDropSlot &&
+                  index === activeDoc.blocks.length - 1 &&
+                  dropSlot === activeDoc.blocks.length;
 
                 return (
                   <div
                     key={`${block.id}-${index}`}
-                    className={`overflow-hidden rounded-xl border bg-white shadow-2xs transition ${
-                      blockDiags.some((d) => d.severity === "error")
-                        ? "border-rose-300 ring-1 ring-rose-200"
-                        : "border-slate-200"
-                    }`}
+                    data-block-index={index}
+                    className="relative"
                   >
-                    {/* Block card header */}
-                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCollapsedIds((prev) => ({
-                              ...prev,
-                              [block.id]: !prev[block.id],
-                            }))
-                          }
-                          className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
-                        >
-                          {isCollapsed ? (
-                            <ChevronRight className="h-4 w-4" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4" />
-                          )}
-                        </button>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ${meta.badgeClass}`}
-                        >
-                          <Icon className="h-3 w-3" />
-                          {meta.label}
-                        </span>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          {block.id}
-                        </span>
-                        {isCollapsed && (
-                          <span className="truncate text-xs text-slate-600">
-                            {blockSummaryLine(block)}
-                          </span>
-                        )}
+                    {showTopIndicator && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-2 right-0 left-0 z-10 flex items-center"
+                      >
+                        <span className="h-2 w-2 rounded-full bg-blue-500" />
+                        <span className="h-0.5 flex-1 rounded-full bg-blue-500" />
+                        <span className="h-2 w-2 rounded-full bg-blue-500" />
                       </div>
+                    )}
+
+                    <div
+                      className={`overflow-hidden rounded-xl border bg-white shadow-2xs transition ${
+                        isDraggedCard
+                          ? "opacity-45 ring-2 ring-blue-300/80"
+                          : ""
+                      } ${
+                        blockDiags.some((d) => d.severity === "error")
+                          ? "border-rose-300 ring-1 ring-rose-200"
+                          : "border-slate-200"
+                      }`}
+                    >
+                      {/* Block card header */}
+                      <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            title="Drag to reorder block"
+                            aria-label={`Drag to reorder ${meta.label} ${block.id}`}
+                            onPointerDown={(e) => beginBlockDrag(e, index)}
+                            className="cursor-grab touch-none rounded p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-600 active:cursor-grabbing"
+                          >
+                            <GripVertical className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedIds((prev) => ({
+                                ...prev,
+                                [block.id]: !prev[block.id],
+                              }))
+                            }
+                            className="rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                          >
+                            {isCollapsed ? (
+                              <ChevronRight className="h-4 w-4" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4" />
+                            )}
+                          </button>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ${meta.badgeClass}`}
+                          >
+                            <Icon className="h-3 w-3" />
+                            {meta.label}
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-400">
+                            {block.id}
+                          </span>
+                          {isCollapsed && (
+                            <span className="truncate text-xs text-slate-600">
+                              {blockSummaryLine(block)}
+                            </span>
+                          )}
+                        </div>
 
                       <div className="flex shrink-0 items-center gap-0.5">
                         {block.type !== "diagram" && (
@@ -860,6 +1068,18 @@ export function BlockEditor() {
                         )}
                       </div>
                     )}
+                    </div>
+
+                    {showBottomIndicator && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-0 -bottom-2 left-0 z-10 flex items-center"
+                      >
+                        <span className="h-2 w-2 rounded-full bg-blue-500" />
+                        <span className="h-0.5 flex-1 rounded-full bg-blue-500" />
+                        <span className="h-2 w-2 rounded-full bg-blue-500" />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -867,6 +1087,24 @@ export function BlockEditor() {
           )}
         </div>
       </div>
+
+      {/* Floating drag ghost pill */}
+      {draggingBlock && dragPos && (
+        <div
+          style={{ left: dragPos.x + 14, top: dragPos.y + 14 }}
+          className="pointer-events-none fixed z-50 flex max-w-xs items-center gap-2 rounded-lg border border-blue-300 bg-white/95 px-3 py-1.5 shadow-lg ring-1 ring-blue-200/70 backdrop-blur-xs"
+        >
+          <GripVertical className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ${BLOCK_META[draggingBlock.type].badgeClass}`}
+          >
+            {BLOCK_META[draggingBlock.type].label}
+          </span>
+          <span className="truncate text-xs font-medium text-slate-700">
+            {blockSummaryLine(draggingBlock)}
+          </span>
+        </div>
+      )}
     </section>
   );
 }
