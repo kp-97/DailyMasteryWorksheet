@@ -23,6 +23,8 @@ This document catalogs user stories across all personas—**Educators**, **Stude
 | **US-ED-05** | As an educator, I want to filter my library by subject or tags so that I can browse worksheets for a specific course or unit. | `Planned` |
 | **US-ED-06** | As an educator, I want to save and reuse favorite Definitions or Questions in a reusable block library / question bank across multiple worksheets. | `Planned` |
 | **US-ED-07** | As an educator, I want to import and export portable `.dmw.json` worksheet files so that I can back up or share editable worksheets with colleagues. | `Planned` |
+| **US-ED-08** | As an educator, I want to create and delete folders by right-clicking on the left pane so that I can structure my library by class, term, or topic. | `Planned` |
+| **US-ED-09** | As an educator, I want to organise my documents by dragging and dropping them into folders so that managing large sets of worksheets stays effortless. | `Planned` |
 
 ---
 
@@ -41,6 +43,7 @@ This document catalogs user stories across all personas—**Educators**, **Stude
 | **US-ED-16** | As an educator, I want drag-and-drop block reordering and a quick-insert LaTeX math snippet palette (fractions, integrals, matrices, aligned equations) so that editing feels fast and ergonomic. | `Planned` |
 | **US-ED-17** | As an educator, I want to edit multi-part sub-questions `(a)`, `(b)`, `(c)` with per-part workspaces directly in the Question block UI. | `Planned` |
 | **US-ED-18** | As an educator, I want to upload local SVG or PNG/JPG images into Diagram blocks (with automatic vector SVG-to-PDF conversion) so that I don't have to write TikZ for every visual. | `Planned` |
+| **US-ED-18b** | As an educator, I want to be able to edit the header and footer of the document (e.g., course code, school/teacher name, left/right header & footer text) so that exported handouts match my class branding. | `Planned` |
 
 ---
 
@@ -54,6 +57,7 @@ This document catalogs user stories across all personas—**Educators**, **Stude
 | **US-ED-22** | As an educator, I want to export a **Fillable Student PDF**, a **Flat Print Student PDF**, an **Answer Key PDF** (inline or appendix), or raw **`.tex`** source via a native Save dialog. | `Implemented (v0.2.0)` |
 | **US-ED-23** | As an educator, I want to switch between multiple curated layout presets (*Clean Mastery*, *Compact Drill*, *Exam Sheet*) to match different teaching formats. | `Planned` |
 | **US-ED-24** | As an educator, I want a one-click "Export Both (Student + Answer Key)" action and `.zip` export (`.tex` + external assets) for archiving or opening in Overleaf. | `Planned` |
+| **US-ED-25** | As an educator, I want to toggle between Educator mode and Student mode so that I can experience the worksheet exactly as a student sees and completes it. | `Planned` |
 
 ---
 
