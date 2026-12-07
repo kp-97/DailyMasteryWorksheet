@@ -75,7 +75,7 @@ flowchart TB
 | **Frontend UI** | React 19, TypeScript, Vite, Tailwind CSS | Fast, maintainable component UI with strict typing generated from Rust schemas (`ts-rs` or JSON Schema). |
 | **Frontend State** | Zustand | Lightweight store with clean integration for Tauri IPC commands and live MCP update events. |
 | **Inline Math Preview** | KaTeX | Sub-millisecond math rendering inside the block editor while typing. |
-| **PDF Preview** | PDF.js (`pdfjs-dist`) | Renders the compiled LaTeX PDF directly in the right-hand pane with zoom, page navigation, and zero external viewer dependencies. |
+| **PDF Preview** | PDF.js (`pdfjs-dist`) | Renders the compiled LaTeX PDF directly in the right-hand pane with zoom, page navigation, interactive AcroForm preview (`AnnotationLayer`), and zero external viewer dependencies. |
 | **Backend & Core** | Rust (`serde`, `schemars`, `rusqlite`/`sqlx`, `minijinja`) | Single source of truth for validation, JSON Schema generation (for MCP), and deterministic `.tex` emission. |
 | **SVG Conversion** | `svg2pdf` (pure Rust) | Converts SVG diagrams into crisp vector PDFs for `\includegraphics` in LaTeX without external Inkscape/rsvg dependencies. |
 | **LaTeX Engine** | Tectonic CLI sidecar (primary), `lualatex`/`xelatex` (optional fallback) | Publication-grade STEM math & TikZ typography with zero-config onboarding, pure-Rust builds, and child-process crash/timeout isolation. |
@@ -111,7 +111,9 @@ Every worksheet is stored and exchanged as a strongly typed `WorksheetDocument` 
     "paper_size": "a4",
     "font_size_pt": 11,
     "margin_mm": 18,
-    "accent_color": "slate_blue"
+    "accent_color": "slate_blue",
+    "interactive_forms": true,
+    "print_grayscale_safe": true
   },
   "blocks": []
 }
@@ -126,7 +128,7 @@ All blocks share `id: string` (unique within the worksheet) and a discriminated 
 | `section` | `title`, `description?`, `page_break_before?` | Organizes worksheet into clear parts. |
 | `definition` | `term`, `statement`, `intuition?`, `notation?: [{symbol, meaning}]` | Rendered in a clean left-bordered `tcolorbox`. |
 | `explanation` | `title`, `body`, `steps?: string[]`, `callout?: {kind: "tip" \| "pitfall", text}` | Structured walkthroughs & worked examples. |
-| `question` | `prompt`, `parts?: [{label?, prompt, workspace?}]`, `difficulty?`, `points?`, `workspace?: {kind: "blank" \| "lined" \| "grid" \| "none", height_mm?}` | Auto-numbered; `workspace` renders only in Student Mode. |
+| `question` | `prompt`, `parts?: [{label?, prompt, workspace?}]`, `difficulty?`, `points?`, `workspace?: {kind: "blank" \| "lined" \| "grid" \| "short_answer" \| "none", height_mm?}`, `fillable?` (default `true`) | Auto-numbered; `workspace` renders in Student Mode with interactive PDF AcroForm fields (when enabled) and print-clean visual guides. |
 | `answer` | `question_id?`, `final_answer`, `steps?: string[]`, `notes?` | Omitted in Student Mode; placed inline or in Solutions Appendix in Answer Key Mode. |
 | `diagram` | `kind: "tikz" \| "svg" \| "image"`, `source`, `caption?`, `alt_text?`, `width_fraction` (`0.2..=1.0`), `alignment` | TikZ compiled inline; SVG converted to vector PDF; images copied into build dir. |
 
@@ -159,11 +161,15 @@ flowchart LR
    - Resolves `image` assets from the worksheet's local asset folder into the isolated build directory.
    - Converts `svg` blocks/files to vector `.pdf` using Rust's `svg2pdf` crate so vector crispness is preserved at any zoom level.
 4. **Template Codegen (`minijinja`) & Block Source Mapping:**
-   - Selects the curated LaTeX preamble for the chosen `preset` (`tcolorbox`, `amsmath`, `amssymb`, `mathtools`, `enumitem`, `geometry`, `fancyhdr`, `tikz`, `pgfplots`).
+   - Selects the curated, print-ready LaTeX preamble for the chosen `preset` (`tcolorbox`, `amsmath`, `amssymb`, `mathtools`, `enumitem`, `geometry`, `fancyhdr`, `lastpage`, `needspace`, `tikz`, `pgfplots`, `hyperref`).
    - Applies export mode transformation:
-     - `student`: drops `AnswerBlock`s, renders `workspace` boxes/lines/grids.
-     - `answer_key_inline`: renders each `AnswerBlock` directly after its linked `QuestionBlock` (suppresses empty workspace boxes).
-     - `answer_key_appendix`: moves `AnswerBlock`s into a trailing `\section*{Answer Key}` linked by question number.
+     - `student`: drops `AnswerBlock`s, wraps the document body in `hyperref`'s `\begin{Form}...\end{Form}` when `interactive_forms` is enabled, renders fillable header fields (`student_name`, `student_date`, `student_class`), and emits `workspace` boxes/lines/grids with interactive `\TextField` AcroForm widgets.
+     - `answer_key_inline`: renders each `AnswerBlock` directly after its linked `QuestionBlock` (suppresses empty workspace boxes and form fields).
+     - `answer_key_appendix`: moves `AnswerBlock`s into a trailing `\section*{Answer Key}` linked by question number (non-fillable).
+   - **Fillable AcroForm & Print-Appropriate Styling Rules:**
+     - **Unique Deterministic Field Names:** Every `\TextField` is assigned a stable, unique name derived from `block_id` and part index (e.g., `name=q_03_work`, `name=q_03_b_work`, `name=q_03_final`) so PDF viewers never duplicate values across fields.
+     - **Print-Clean Form Aesthetics:** Interactive `\TextField` widgets are configured with `borderwidth=0`, no opaque `backgroundcolor`, and readable dark font sizing (`charsize=10pt`, `multiline=true` for `blank`/`lined` workspaces). Visual structure (clean underlines for header/short-answer fields, subtle light-gray borders or faint ruled lines for workspaces) is drawn natively in LaTeX/TikZ behind or around the field. This ensures PDF viewers display subtle clickable areas on screen while **printing blank or filled copies cleanly without heavy input boxes or ink-wasting fills**.
+     - **Print-Safe Typography & Pagination:** Enforces `>= 18mm` margins (`geometry`), ink-conscious grayscale-safe color tokens (dark charcoal/black body text, low-saturation hairline rules, no dark solid fills), `Page X of Y` footers (`fancyhdr` + `lastpage`), and `needspace` guards to prevent orphaned headings or split short prompts.
    - Injects lightweight source-map comments before every block in the emitted `.tex`:
      ```latex
      % @dmw:block_start id=q_03 type=question
@@ -223,8 +229,8 @@ Because `dmw-mcp` may run as a separate OS process spawned by an MCP host while 
 | `delete_block` | Remove a block by `block_id` | `worksheet_id`, `expected_revision`, `block_id` |
 | `reorder_blocks` | Set explicit block ordering | `worksheet_id`, `expected_revision`, `block_ids[]` |
 | `validate_worksheet` | Run schema, reference, and math pre-flight checks without compiling | `worksheet_id` |
-| `compile_worksheet` | Generate `.tex` and compile PDF; return paths, page count, and diagnostics | `worksheet_id`, `mode` (`student` \| `answer_key_inline` \| `answer_key_appendix`) |
-| `export_worksheet` | Copy compiled PDF and/or `.tex` bundle to a user-specified destination | `worksheet_id`, `mode`, `format` (`pdf` \| `tex` \| `both`), `output_dir` |
+| `compile_worksheet` | Generate `.tex` and compile PDF; return paths, page count, and diagnostics | `worksheet_id`, `mode` (`student` \| `answer_key_inline` \| `answer_key_appendix`), `interactive_forms?` (default `true` for `student`) |
+| `export_worksheet` | Copy compiled PDF and/or `.tex` bundle to a user-specified destination | `worksheet_id`, `mode`, `format` (`pdf` \| `tex` \| `both`), `interactive_forms?`, `output_dir` |
 
 ### 5.4 MCP Resources
 
@@ -331,6 +337,8 @@ DailyMasteryWorksheet/
    - Snapshot tests (`insta`) verifying each block type (`definition`, `explanation`, `question`, `answer`, `diagram`) compiles to exact expected LaTeX across `student`, `answer_key_inline`, and `answer_key_appendix` modes.
 2. **Compilation Integration Tests:**
    - End-to-end tests compiling sample STEM worksheets (including TikZ plots and SVG diagrams) with Tectonic and verifying non-empty PDF output and expected page counts.
+   - AcroForm verification tests inspecting compiled Student PDFs (e.g., via `lopdf`) to confirm interactive form fields exist with unique deterministic field names, transparent/print-clean appearance flags, and zero form fields in Answer Key exports.
+   - Print-readiness checks verifying margins, page numbering, and grayscale visual legibility across A4 and US Letter presets.
    - Intentional-error tests verifying TeX errors map back to the exact `block_id`.
 3. **MCP Protocol Tests:**
    - Automated JSON-RPC tests exercising `create_worksheet` → `add_blocks_batch` → `compile_worksheet` → `update_block` (error recovery) → `export_worksheet` over `stdio`.
