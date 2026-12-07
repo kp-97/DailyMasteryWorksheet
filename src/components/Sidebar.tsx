@@ -474,9 +474,6 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
                 <Layers className="h-3 w-3 text-slate-400" />
                 {item.block_count}
               </span>
-              <span className="rounded bg-slate-200/70 px-1 py-0.5 font-mono text-[10px] text-slate-600">
-                r{item.revision}
-              </span>
             </div>
           </div>
 
