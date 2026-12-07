@@ -1,0 +1,10 @@
+[package]
+name = "dmw-latex"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dmw-core = { path = "../dmw-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

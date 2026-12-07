@@ -1,0 +1,14 @@
+[package]
+name = "dmw-mcp"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "dmw-mcp"
+path = "src/main.rs"
+
+[dependencies]
+dmw-core = { path = "../dmw-core" }
+dmw-latex = { path = "../dmw-latex" }
+serde.workspace = true
+serde_json.workspace = true
