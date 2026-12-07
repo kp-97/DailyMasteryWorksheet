@@ -106,9 +106,12 @@ const CLEAN_MASTERY_TEMPLATE: &str = r#"\documentclass[{{ font_size_pt }}pt,{{ p
 \begin{Form}
 {% endif %}
 
+{% if has_header_block %}
 % --- Worksheet Header ---
 \begin{flushleft}
+{% if title %}
 {\Large\bfseries {{ title }}}\\[2pt]
+{% endif %}
 {% if subtitle %}
 {\normalsize\color{dmwMuted}{{ subtitle }}}\\[2pt]
 {% endif %}
@@ -116,6 +119,7 @@ const CLEAN_MASTERY_TEMPLATE: &str = r#"\documentclass[{{ font_size_pt }}pt,{{ p
 {\small\color{dmwMuted}{{ meta_line }}}\\
 {% endif %}
 \end{flushleft}
+{% endif %}
 
 {% if show_student_header and is_student_mode %}
 \vspace{4pt}
@@ -510,6 +514,24 @@ pub fn render_worksheet_latex(
         .map(escape_latex_math_aware)
         .unwrap_or_else(|| r"Page \thepage\ of \pageref{LastPage}".to_string());
 
+    let title_tex = if doc.metadata.title.trim().is_empty() {
+        None
+    } else {
+        Some(escape_latex_math_aware(&doc.metadata.title))
+    };
+    let subtitle_tex = doc
+        .metadata
+        .subtitle
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(escape_latex_math_aware);
+    let meta_line = if meta_parts.is_empty() {
+        None
+    } else {
+        Some(meta_parts.join(" $\\cdot$ "))
+    };
+    let has_header_block = title_tex.is_some() || subtitle_tex.is_some() || meta_line.is_some();
+
     let mut env = Environment::new();
     env.add_template("clean_mastery", CLEAN_MASTERY_TEMPLATE)?;
     let tmpl = env.get_template("clean_mastery")?;
@@ -524,13 +546,19 @@ pub fn render_worksheet_latex(
         footer_left => footer_left,
         footer_center => footer_center,
         footer_right => footer_right,
-        title => escape_latex_math_aware(&doc.metadata.title),
-        subtitle => doc.metadata.subtitle.as_deref().map(escape_latex_math_aware),
-        meta_line => if meta_parts.is_empty() { None } else { Some(meta_parts.join(" $\\cdot$ ")) },
+        has_header_block => has_header_block,
+        title => title_tex,
+        subtitle => subtitle_tex,
+        meta_line => meta_line,
         show_student_header => doc.metadata.show_student_header,
         is_student_mode => is_student_mode,
         enable_forms => enable_forms,
-        instructions => doc.metadata.instructions.as_deref().map(escape_latex_math_aware),
+        instructions => doc
+            .metadata
+            .instructions
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(escape_latex_math_aware),
         body_latex => body_latex,
         appendix_latex => if appendix_latex.is_empty() { None } else { Some(appendix_latex) },
     })?;
@@ -734,5 +762,36 @@ mod tests {
         assert!(tex.contains(r"\cfoot{\small\color{dmwMuted}Confidential \& Draft}"));
         assert!(tex.contains(r"\rfoot{\small\color{dmwMuted}Section 3 \& 4}"));
         assert!(!tex.contains(r"Page \thepage\ of \pageref{LastPage}"));
+    }
+
+    #[test]
+    fn blank_worksheet_omits_empty_title_and_header_block() {
+        let doc = WorksheetDocument::new(
+            WorksheetMetadata {
+                title: String::new(),
+                subtitle: None,
+                subject: String::new(),
+                tags: vec![],
+                author: None,
+                date: None,
+                show_student_header: true,
+                duration: None,
+                instructions: None,
+                header_left: None,
+                header_center: None,
+                header_right: None,
+                footer_left: None,
+                footer_center: None,
+                footer_right: None,
+            },
+            None,
+            vec![],
+        );
+
+        let tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+        assert!(!tex.contains(r"\Large\bfseries"));
+        assert!(!tex.contains(r"\begin{flushleft}"));
+        assert!(tex.contains(r"\begin{document}"));
+        assert!(tex.contains(r"\end{document}"));
     }
 }
