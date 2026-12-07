@@ -380,10 +380,17 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
             <GripVertical className="h-3.5 w-3.5" />
           </span>
 
-          <button
-            type="button"
+          <div
+            role="button"
+            tabIndex={0}
             onClick={() => void selectWorksheet(item.id)}
-            className="min-w-0 flex-1 text-left"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                void selectWorksheet(item.id);
+              }
+            }}
+            className="min-w-0 flex-1 cursor-pointer select-none text-left"
           >
             <div className="truncate text-xs font-semibold text-slate-900">
               {item.title || "Untitled Worksheet"}
@@ -402,7 +409,7 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
                 r{item.revision}
               </span>
             </div>
-          </button>
+          </div>
 
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
             <button
@@ -471,17 +478,6 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
     return (
       <div
         key={folder.id}
-        draggable={!isRenaming}
-        onDragStart={(e) => {
-          e.stopPropagation();
-          e.dataTransfer.setData("text/plain", `fld:${folder.id}`);
-          e.dataTransfer.effectAllowed = "move";
-          setDraggingItem({ kind: "folder", id: folder.id });
-        }}
-        onDragEnd={() => {
-          setDraggingItem(null);
-          setDragOverTarget(null);
-        }}
         onContextMenu={(e) => openContextMenu(e, folder.id)}
         onDragOver={(e) => {
           if (!canDropOnFolder(folder.id)) return;
@@ -508,7 +504,20 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
                 : "border-slate-200/70 bg-white/80"
         }`}
       >
-        <div className="group flex items-center gap-1 px-2 py-1.5">
+        <div
+          draggable={!isRenaming}
+          onDragStart={(e) => {
+            e.stopPropagation();
+            e.dataTransfer.setData("text/plain", `fld:${folder.id}`);
+            e.dataTransfer.effectAllowed = "move";
+            setDraggingItem({ kind: "folder", id: folder.id });
+          }}
+          onDragEnd={() => {
+            setDraggingItem(null);
+            setDragOverTarget(null);
+          }}
+          className="group flex cursor-grab items-center gap-1 px-2 py-1.5 active:cursor-grabbing"
+        >
           <button
             type="button"
             onClick={() => toggleFolder(folder.id)}
@@ -546,13 +555,20 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
               className="min-w-0 flex-1 rounded bg-white px-1 py-0.5 text-xs font-semibold text-slate-900 ring-1 ring-blue-400 focus:outline-none"
             />
           ) : (
-            <button
-              type="button"
+            <div
+              role="button"
+              tabIndex={0}
               onClick={() => toggleFolder(folder.id)}
-              className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-slate-700"
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  toggleFolder(folder.id);
+                }
+              }}
+              className="min-w-0 flex-1 cursor-pointer select-none truncate text-left text-xs font-semibold text-slate-700"
             >
               {folder.name}
-            </button>
+            </div>
           )}
 
           <span className="shrink-0 rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
@@ -665,6 +681,19 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
       <div
         className="flex-1 overflow-y-auto p-2"
         onContextMenu={(e) => openContextMenu(e, null)}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (dragOverTarget !== "root") {
+            setDragOverTarget("root");
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setDragOverTarget((prev) => (prev === "root" ? null : prev));
+          }
+        }}
+        onDrop={(e) => handleDropOnFolder(e, null)}
       >
         {creatingFolderParent === null &&
           renderInlineCreateInput("Folder name...")}
