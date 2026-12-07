@@ -115,7 +115,7 @@ export default function App() {
 
           {appMode === "educator" && activeDoc && (
             <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 md:inline-block">
-              {saving ? "Saving..." : `Saved · r${activeDoc.revision}`}
+              {saving ? "Saving..." : "Saved"}
             </span>
           )}
 

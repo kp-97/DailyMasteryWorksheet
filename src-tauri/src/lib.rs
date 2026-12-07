@@ -4,7 +4,7 @@ use base64::Engine as _;
 use dmw_core::paths::{app_data_dir, default_db_path, tectonic_cache_dir};
 use dmw_core::schema::{
     AnswerBlock, Block, DefinitionBlock, Diagnostic, DiagnosticSeverity, Difficulty, ExportMode,
-    NotationItem, QuestionBlock, WorksheetDocument, WorksheetMetadata, WorksheetSummary,
+    Folder, NotationItem, QuestionBlock, WorksheetDocument, WorksheetMetadata, WorksheetSummary,
     WorkspaceConfig, WorkspaceKind,
 };
 use dmw_core::storage::WorksheetRepository;
@@ -233,6 +233,12 @@ fn create_worksheet(
             show_student_header: true,
             duration: None,
             instructions: None,
+            header_left: None,
+            header_center: None,
+            header_right: None,
+            footer_left: None,
+            footer_center: None,
+            footer_right: None,
         },
         None,
         blocks,
@@ -250,6 +256,45 @@ fn duplicate_worksheet(id: String) -> Result<WorksheetDocument, String> {
 fn delete_worksheet(id: String) -> Result<(), String> {
     let repo = open_repo()?;
     repo.delete(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_folders() -> Result<Vec<Folder>, String> {
+    let repo = open_repo()?;
+    repo.list_folders().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_folder(name: String, parent_id: Option<String>) -> Result<Folder, String> {
+    let repo = open_repo()?;
+    repo.create_folder(&name, parent_id.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn rename_folder(id: String, name: String) -> Result<Folder, String> {
+    let repo = open_repo()?;
+    repo.rename_folder(&id, &name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn move_folder(id: String, parent_id: Option<String>) -> Result<(), String> {
+    let repo = open_repo()?;
+    repo.move_folder(&id, parent_id.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn delete_folder(id: String) -> Result<(), String> {
+    let repo = open_repo()?;
+    repo.delete_folder(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn move_worksheet_to_folder(worksheet_id: String, folder_id: Option<String>) -> Result<(), String> {
+    let repo = open_repo()?;
+    repo.move_worksheet_to_folder(&worksheet_id, folder_id.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -406,6 +451,12 @@ pub fn run() {
             create_worksheet,
             duplicate_worksheet,
             delete_worksheet,
+            list_folders,
+            create_folder,
+            rename_folder,
+            move_folder,
+            delete_folder,
+            move_worksheet_to_folder,
             save_worksheet,
             validate_worksheet_cmd,
             compile_worksheet_cmd,

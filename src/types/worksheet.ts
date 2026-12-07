@@ -18,6 +18,12 @@ export interface WorksheetMetadata {
   show_student_header: boolean;
   duration?: string | null;
   instructions?: string | null;
+  header_left?: string | null;
+  header_center?: string | null;
+  header_right?: string | null;
+  footer_left?: string | null;
+  footer_center?: string | null;
+  footer_right?: string | null;
 }
 
 export interface LayoutConfig {
@@ -129,6 +135,13 @@ export interface WorksheetDocument {
   blocks: Block[];
 }
 
+export interface Folder {
+  id: string;
+  name: string;
+  parent_id?: string | null;
+  created_at: string;
+}
+
 export interface WorksheetSummary {
   id: string;
   title: string;
@@ -137,6 +150,7 @@ export interface WorksheetSummary {
   revision: number;
   block_count: number;
   updated_at: string;
+  folder_id?: string | null;
 }
 
 export interface Diagnostic {
