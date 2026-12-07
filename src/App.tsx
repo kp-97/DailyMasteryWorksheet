@@ -4,6 +4,8 @@ import {
   Bot,
   CheckCircle2,
   Download,
+  GraduationCap,
+  PenTool,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -11,6 +13,7 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { Sidebar } from "./components/Sidebar";
 import { BlockEditor } from "./components/BlockEditor";
 import { PreviewPane } from "./components/PreviewPane";
+import { StudentView } from "./components/StudentView";
 import { ExportModal } from "./components/ExportModal";
 import { McpSetupModal } from "./components/McpSetupModal";
 import { getAppInfo } from "./lib/api";
@@ -19,7 +22,10 @@ import { useWorksheetStore } from "./store/useWorksheetStore";
 
 const FALLBACK_VERSION = "0.2.0";
 
+type AppMode = "educator" | "student";
+
 export default function App() {
+  const [appMode, setAppMode] = useState<AppMode>("educator");
   const [appVersion, setAppVersion] = useState(FALLBACK_VERSION);
   const [availableRelease, setAvailableRelease] = useState<ReleaseInfo | null>(
     null
@@ -107,13 +113,13 @@ export default function App() {
             <span className="text-[11px] text-slate-400">v{appVersion}</span>
           </div>
 
-          {activeDoc && (
+          {appMode === "educator" && activeDoc && (
             <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 md:inline-block">
               {saving ? "Saving..." : "Saved"}
             </span>
           )}
 
-          {mcpSyncNotice && (
+          {appMode === "educator" && mcpSyncNotice && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-200">
               <Bot className="h-3 w-3" />
               {mcpSyncNotice}
@@ -127,6 +133,40 @@ export default function App() {
               </button>
             </span>
           )}
+        </div>
+
+        {/* Educator / Student mode segmented pill toggle */}
+        <div
+          role="group"
+          aria-label="Application mode"
+          className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-100 p-0.5"
+        >
+          <button
+            type="button"
+            aria-pressed={appMode === "educator"}
+            onClick={() => setAppMode("educator")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+              appMode === "educator"
+                ? "bg-slate-900 text-white shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            Educator
+          </button>
+          <button
+            type="button"
+            aria-pressed={appMode === "student"}
+            onClick={() => setAppMode("student")}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+              appMode === "student"
+                ? "bg-slate-900 text-white shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <GraduationCap className="h-3.5 w-3.5" />
+            Student
+          </button>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -151,15 +191,17 @@ export default function App() {
             </span>
           </button>
 
-          <button
-            type="button"
-            disabled={!activeDoc}
-            onClick={() => setExportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-slate-800 disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export
-          </button>
+          {appMode === "educator" && (
+            <button
+              type="button"
+              disabled={!activeDoc}
+              onClick={() => setExportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-2xs transition hover:bg-slate-800 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export
+            </button>
+          )}
         </div>
       </header>
 
@@ -170,19 +212,29 @@ export default function App() {
       )}
 
       <main className="flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar onOpenMcpModal={() => setMcpModalOpen(true)} />
-        <BlockEditor />
-        <PreviewPane />
+        {appMode === "student" ? (
+          <StudentView />
+        ) : (
+          <>
+            <Sidebar onOpenMcpModal={() => setMcpModalOpen(true)} />
+            <BlockEditor />
+            <PreviewPane />
+          </>
+        )}
       </main>
 
-      <ExportModal
-        open={exportModalOpen}
-        onClose={() => setExportModalOpen(false)}
-      />
-      <McpSetupModal
-        open={mcpModalOpen}
-        onClose={() => setMcpModalOpen(false)}
-      />
+      {appMode === "educator" && (
+        <>
+          <ExportModal
+            open={exportModalOpen}
+            onClose={() => setExportModalOpen(false)}
+          />
+          <McpSetupModal
+            open={mcpModalOpen}
+            onClose={() => setMcpModalOpen(false)}
+          />
+        </>
+      )}
     </div>
   );
 }
