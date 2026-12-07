@@ -1,3 +1,4 @@
+import { filterWorksheetSummaries } from "./libraryFilter";
 import { isTauriRuntime } from "./releases";
 import type {
   AppInfo,
@@ -226,13 +227,22 @@ export async function getMcpConfigInfo(): Promise<McpConfigInfo> {
   };
 }
 
-export async function listWorksheets(): Promise<WorksheetSummary[]> {
+export async function listWorksheets(
+  query?: string,
+  subject?: string,
+  tag?: string
+): Promise<WorksheetSummary[]> {
   if (isTauriRuntime()) {
-    return tauriInvoke<WorksheetSummary[]>("list_worksheets");
+    return tauriInvoke<WorksheetSummary[]>("list_worksheets", {
+      query: query?.trim() || null,
+      subject: subject?.trim() || null,
+      tag: tag?.trim() || null,
+    });
   }
-  return [...mockStore]
+  const sorted = [...mockStore]
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     .map(toSummary);
+  return filterWorksheetSummaries(sorted, { query, subject, tag });
 }
 
 export async function getWorksheet(id: string): Promise<WorksheetDocument> {
@@ -247,12 +257,14 @@ export async function getWorksheet(id: string): Promise<WorksheetDocument> {
 export async function createWorksheet(
   title?: string,
   subject?: string,
-  withStarter = true
+  withStarter = false
 ): Promise<WorksheetDocument> {
+  const cleanTitle = title ?? "";
+  const cleanSubject = subject ?? "";
   if (isTauriRuntime()) {
     return tauriInvoke<WorksheetDocument>("create_worksheet", {
-      title: title ?? "Untitled Worksheet",
-      subject: subject ?? "Mathematics",
+      title: cleanTitle,
+      subject: cleanSubject,
       withStarter,
     });
   }
@@ -263,15 +275,15 @@ export async function createWorksheet(
     created_at: ts,
     updated_at: ts,
     metadata: {
-      title: title ?? "Untitled Worksheet",
+      title: cleanTitle,
       subtitle: null,
-      subject: subject ?? "Mathematics",
+      subject: cleanSubject,
       tags: [],
       author: null,
-      date: ts.slice(0, 10),
+      date: null,
       show_student_header: true,
-      duration: "20 min",
-      instructions: "Show your reasoning clearly.",
+      duration: null,
+      instructions: null,
     },
     layout: {
       preset: "clean_mastery",
@@ -282,25 +294,27 @@ export async function createWorksheet(
       interactive_forms: true,
       print_grayscale_safe: true,
     },
-    blocks: [
-      {
-        type: "section",
-        id: "sec_01",
-        title: "Practice Problems",
-        description: null,
-        page_break_before: false,
-      },
-      {
-        type: "question",
-        id: "q_01",
-        prompt: "Solve for $x$: $2x + 5 = 17$.",
-        parts: [],
-        difficulty: "foundational",
-        points: 2,
-        workspace: { kind: "short_answer", height_mm: 16, lines: null },
-        fillable: true,
-      },
-    ],
+    blocks: withStarter
+      ? [
+          {
+            type: "section",
+            id: "sec_01",
+            title: "Practice Problems",
+            description: null,
+            page_break_before: false,
+          },
+          {
+            type: "question",
+            id: "q_01",
+            prompt: "Solve for $x$: $2x + 5 = 17$.",
+            parts: [],
+            difficulty: "foundational",
+            points: 2,
+            workspace: { kind: "short_answer", height_mm: 16, lines: null },
+            fillable: true,
+          },
+        ]
+      : [],
   };
   mockStore = [doc, ...mockStore];
   return structuredClone(doc);

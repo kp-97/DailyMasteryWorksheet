@@ -23,8 +23,8 @@ pub fn validate_worksheet(doc: &WorksheetDocument) -> Vec<Diagnostic> {
     if doc.metadata.title.trim().is_empty() {
         diagnostics.push(Diagnostic {
             block_id: None,
-            severity: DiagnosticSeverity::Error,
-            message: "Worksheet metadata.title cannot be empty.".to_string(),
+            severity: DiagnosticSeverity::Warning,
+            message: "Worksheet metadata.title is empty.".to_string(),
             tex_line: None,
             hint: Some("Provide a descriptive title for the worksheet.".to_string()),
         });
@@ -517,6 +517,21 @@ mod tests {
         let diags = validate_worksheet(&doc);
         assert!(has_errors(&diags));
         assert_eq!(diags[0].block_id.as_deref(), Some("a_01"));
+    }
+
+    #[test]
+    fn blank_worksheet_emits_warning_not_error() {
+        let mut doc = sample_doc();
+        doc.metadata.title = String::new();
+        doc.metadata.subject = String::new();
+        doc.blocks.clear();
+        let diags = validate_worksheet(&doc);
+        assert!(
+            !has_errors(&diags),
+            "blank worksheet should not have errors: {diags:?}"
+        );
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].severity, DiagnosticSeverity::Warning);
     }
 
     #[test]
