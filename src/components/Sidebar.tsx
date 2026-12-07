@@ -33,12 +33,6 @@ type DragItem =
   | { kind: "worksheet"; id: string }
   | { kind: "folder"; id: string };
 
-function parseDragPayload(raw: string): DragItem | null {
-  if (raw.startsWith("ws:")) return { kind: "worksheet", id: raw.slice(3) };
-  if (raw.startsWith("fld:")) return { kind: "folder", id: raw.slice(4) };
-  return null;
-}
-
 export function Sidebar({ onOpenMcpModal }: SidebarProps) {
   const summaries = useWorksheetStore((s) => s.summaries);
   const folders = useWorksheetStore((s) => s.folders);
@@ -71,9 +65,18 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameFolderDraft, setRenameFolderDraft] = useState("");
 
-  // HTML5 drag-and-drop state (supports both worksheets and nested folders)
+  // Pointer-based drag-and-drop state (works reliably in Tauri v2 WebView2 on Windows)
   const [draggingItem, setDraggingItem] = useState<DragItem | null>(null);
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragLabel, setDragLabel] = useState<string>("");
   const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
+  const pendingDragRef = useRef<{
+    item: DragItem;
+    label: string;
+    startX: number;
+    startY: number;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
 
   const newFolderInputRef = useRef<HTMLInputElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
@@ -272,53 +275,120 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
     }));
   };
 
-  const canDropOnFolder = (targetFolderId: string | null): boolean => {
-    if (!draggingItem) return true;
-    if (draggingItem.kind === "worksheet") return true;
-    // Prevent dropping a folder onto itself or any of its descendants
-    if (targetFolderId === draggingItem.id) return false;
-    if (targetFolderId && isDescendantFolder(draggingItem.id, targetFolderId)) {
-      return false;
-    }
-    return true;
-  };
-
-  const handleDropOnFolder = (
-    e: React.DragEvent,
-    targetFolderId: string | null
-  ) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const parsed =
-      parseDragPayload(e.dataTransfer.getData("text/plain")) ?? draggingItem;
-    setDragOverTarget(null);
-    setDraggingItem(null);
-    if (!parsed) return;
-
-    if (parsed.kind === "worksheet") {
-      const current = summaries.find((s) => s.id === parsed.id);
+  const executeDrop = (item: DragItem, targetFolderId: string | null) => {
+    if (item.kind === "worksheet") {
+      const current = summaries.find((s) => s.id === item.id);
       const currentFolder = current?.folder_id ?? null;
       if (currentFolder === targetFolderId) return;
       if (targetFolderId) {
         setCollapsedFolders((prev) => ({ ...prev, [targetFolderId]: false }));
       }
-      void moveWorksheet(parsed.id, targetFolderId);
+      void moveWorksheet(item.id, targetFolderId);
     } else {
-      const draggedFolder = folderById.get(parsed.id);
+      const draggedFolder = folderById.get(item.id);
       if (!draggedFolder) return;
       const currentParent = draggedFolder.parent_id ?? null;
       if (currentParent === targetFolderId) return;
       if (
-        targetFolderId === parsed.id ||
-        (targetFolderId && isDescendantFolder(parsed.id, targetFolderId))
+        targetFolderId === item.id ||
+        (targetFolderId && isDescendantFolder(item.id, targetFolderId))
       ) {
         return;
       }
       if (targetFolderId) {
         setCollapsedFolders((prev) => ({ ...prev, [targetFolderId]: false }));
       }
-      void moveExistingFolder(parsed.id, targetFolderId);
+      void moveExistingFolder(item.id, targetFolderId);
     }
+  };
+
+  const findDropTargetAtPoint = (
+    x: number,
+    y: number,
+    item: DragItem
+  ): string | null => {
+    const els = document.elementsFromPoint(x, y);
+    for (const el of els) {
+      const target = (el as HTMLElement).dataset?.dropTarget;
+      if (!target) continue;
+      if (target === "root") return "root";
+      if (item.kind === "folder") {
+        if (target === item.id || isDescendantFolder(item.id, target)) {
+          continue;
+        }
+      }
+      return target;
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const pending = pendingDragRef.current;
+      if (pending && !draggingItem) {
+        const dx = e.clientX - pending.startX;
+        const dy = e.clientY - pending.startY;
+        if (Math.hypot(dx, dy) >= 5) {
+          setDraggingItem(pending.item);
+          setDragLabel(pending.label);
+          setDragPos({ x: e.clientX, y: e.clientY });
+          setDragOverTarget(
+            findDropTargetAtPoint(e.clientX, e.clientY, pending.item)
+          );
+          suppressClickRef.current = true;
+        }
+        return;
+      }
+
+      if (draggingItem) {
+        setDragPos({ x: e.clientX, y: e.clientY });
+        setDragOverTarget(
+          findDropTargetAtPoint(e.clientX, e.clientY, draggingItem)
+        );
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const active = draggingItem;
+      pendingDragRef.current = null;
+      if (!active) return;
+
+      const hit = findDropTargetAtPoint(e.clientX, e.clientY, active);
+      setDraggingItem(null);
+      setDragPos(null);
+      setDragLabel("");
+      setDragOverTarget(null);
+
+      if (hit) {
+        executeDrop(active, hit === "root" ? null : hit);
+      }
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  });
+
+  const beginPointerDrag = (
+    e: React.PointerEvent,
+    item: DragItem,
+    label: string
+  ) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button, input")) return;
+    e.stopPropagation();
+    pendingDragRef.current = {
+      item,
+      label,
+      startX: e.clientX,
+      startY: e.clientY,
+    };
   };
 
   const renderInlineCreateInput = (placeholder: string) => (
@@ -353,17 +423,13 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
     return (
       <li
         key={item.id}
-        draggable
-        onDragStart={(e) => {
-          e.stopPropagation();
-          e.dataTransfer.setData("text/plain", `ws:${item.id}`);
-          e.dataTransfer.effectAllowed = "move";
-          setDraggingItem({ kind: "worksheet", id: item.id });
-        }}
-        onDragEnd={() => {
-          setDraggingItem(null);
-          setDragOverTarget(null);
-        }}
+        onPointerDown={(e) =>
+          beginPointerDrag(
+            e,
+            { kind: "worksheet", id: item.id },
+            item.title || "Untitled Worksheet"
+          )
+        }
         className={`group rounded-lg border transition ${
           isDragging
             ? "border-blue-300 bg-blue-50/40 opacity-50"
@@ -383,7 +449,10 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
           <div
             role="button"
             tabIndex={0}
-            onClick={() => void selectWorksheet(item.id)}
+            onClick={() => {
+              if (suppressClickRef.current) return;
+              void selectWorksheet(item.id);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -478,22 +547,8 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
     return (
       <div
         key={folder.id}
+        data-drop-target={folder.id}
         onContextMenu={(e) => openContextMenu(e, folder.id)}
-        onDragOver={(e) => {
-          if (!canDropOnFolder(folder.id)) return;
-          e.preventDefault();
-          e.stopPropagation();
-          e.dataTransfer.dropEffect = "move";
-          if (dragOverTarget !== folder.id) {
-            setDragOverTarget(folder.id);
-          }
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            setDragOverTarget((prev) => (prev === folder.id ? null : prev));
-          }
-        }}
-        onDrop={(e) => handleDropOnFolder(e, folder.id)}
         className={`rounded-lg border transition ${
           isDraggingThis
             ? "border-blue-300 bg-blue-50/30 opacity-50"
@@ -505,16 +560,9 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
         }`}
       >
         <div
-          draggable={!isRenaming}
-          onDragStart={(e) => {
-            e.stopPropagation();
-            e.dataTransfer.setData("text/plain", `fld:${folder.id}`);
-            e.dataTransfer.effectAllowed = "move";
-            setDraggingItem({ kind: "folder", id: folder.id });
-          }}
-          onDragEnd={() => {
-            setDraggingItem(null);
-            setDragOverTarget(null);
+          onPointerDown={(e) => {
+            if (isRenaming) return;
+            beginPointerDrag(e, { kind: "folder", id: folder.id }, folder.name);
           }}
           className="group flex cursor-grab items-center gap-1 px-2 py-1.5 active:cursor-grabbing"
         >
@@ -558,7 +606,10 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
             <div
               role="button"
               tabIndex={0}
-              onClick={() => toggleFolder(folder.id)}
+              onClick={() => {
+                if (suppressClickRef.current) return;
+                toggleFolder(folder.id);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
@@ -679,21 +730,9 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
       </div>
 
       <div
+        data-drop-target="root"
         className="flex-1 overflow-y-auto p-2"
         onContextMenu={(e) => openContextMenu(e, null)}
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          if (dragOverTarget !== "root") {
-            setDragOverTarget("root");
-          }
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            setDragOverTarget((prev) => (prev === "root" ? null : prev));
-          }
-        }}
-        onDrop={(e) => handleDropOnFolder(e, null)}
       >
         {creatingFolderParent === null &&
           renderInlineCreateInput("Folder name...")}
@@ -722,20 +761,7 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
 
             {/* Unfiled / Root Drop Zone */}
             <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                e.dataTransfer.dropEffect = "move";
-                if (dragOverTarget !== "root") {
-                  setDragOverTarget("root");
-                }
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                  setDragOverTarget((prev) => (prev === "root" ? null : prev));
-                }
-              }}
-              onDrop={(e) => handleDropOnFolder(e, null)}
+              data-drop-target="root"
               className={`rounded-lg transition ${
                 dragOverTarget === "root"
                   ? "border border-blue-400 bg-blue-50/70 p-1.5 ring-2 ring-blue-400/40"
@@ -781,6 +807,21 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
           Connect AI Agent (MCP)
         </button>
       </div>
+
+      {/* Floating drag preview ghost */}
+      {draggingItem && dragPos && (
+        <div
+          style={{ left: dragPos.x + 12, top: dragPos.y + 12 }}
+          className="pointer-events-none fixed z-50 flex max-w-52 items-center gap-1.5 rounded-lg border border-blue-300 bg-white/95 px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-lg"
+        >
+          {draggingItem.kind === "folder" ? (
+            <FolderIcon className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+          ) : (
+            <FileText className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+          )}
+          <span className="truncate">{dragLabel}</span>
+        </div>
+      )}
 
       {/* Custom Context Menu */}
       {contextMenu && (
