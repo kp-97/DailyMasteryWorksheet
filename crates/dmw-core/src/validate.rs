@@ -68,6 +68,24 @@ pub fn validate_worksheet(doc: &WorksheetDocument) -> Vec<Diagnostic> {
     if let Some(inst) = &doc.metadata.instructions {
         check_text_safety(None, "metadata.instructions", inst, &mut diagnostics);
     }
+    if let Some(hl) = &doc.metadata.header_left {
+        check_text_safety(None, "metadata.header_left", hl, &mut diagnostics);
+    }
+    if let Some(hc) = &doc.metadata.header_center {
+        check_text_safety(None, "metadata.header_center", hc, &mut diagnostics);
+    }
+    if let Some(hr) = &doc.metadata.header_right {
+        check_text_safety(None, "metadata.header_right", hr, &mut diagnostics);
+    }
+    if let Some(fl) = &doc.metadata.footer_left {
+        check_text_safety(None, "metadata.footer_left", fl, &mut diagnostics);
+    }
+    if let Some(fc) = &doc.metadata.footer_center {
+        check_text_safety(None, "metadata.footer_center", fc, &mut diagnostics);
+    }
+    if let Some(fr) = &doc.metadata.footer_right {
+        check_text_safety(None, "metadata.footer_right", fr, &mut diagnostics);
+    }
 
     let mut seen_ids = HashSet::new();
     let mut question_ids = HashSet::new();
@@ -433,6 +451,12 @@ mod tests {
                 show_student_header: true,
                 duration: None,
                 instructions: None,
+                header_left: None,
+                header_center: None,
+                header_right: None,
+                footer_left: None,
+                footer_center: None,
+                footer_right: None,
             },
             None,
             vec![
@@ -493,5 +517,17 @@ mod tests {
         let diags = validate_worksheet(&doc);
         assert!(has_errors(&diags));
         assert_eq!(diags[0].block_id.as_deref(), Some("a_01"));
+    }
+
+    #[test]
+    fn catches_unsafe_header_and_footer_fields() {
+        let mut doc = sample_doc();
+        doc.metadata.header_left = Some("Hack \\write18{calc}".to_string());
+        doc.metadata.header_right = Some("Unbalanced $x".to_string());
+        doc.metadata.footer_left = Some("Bad \\input{secret}".to_string());
+        doc.metadata.footer_right = Some("Broken \\(y".to_string());
+        let diags = validate_worksheet(&doc);
+        assert!(has_errors(&diags));
+        assert_eq!(diags.len(), 4);
     }
 }
