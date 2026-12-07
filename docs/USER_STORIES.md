@@ -23,8 +23,8 @@ This document catalogs user stories across all personas—**Educators**, **Stude
 | **US-ED-05** | As an educator, I want to filter my library by subject or tags so that I can browse worksheets for a specific course or unit. | `Planned` |
 | **US-ED-06** | As an educator, I want to save and reuse favorite Definitions or Questions in a reusable block library / question bank across multiple worksheets. | `Planned` |
 | **US-ED-07** | As an educator, I want to import and export portable `.dmw.json` worksheet files so that I can back up or share editable worksheets with colleagues. | `Planned` |
-| **US-ED-08** | As an educator, I want to create and delete folders by right-clicking on the left pane so that I can structure my library by class, term, or topic. | `Planned` |
-| **US-ED-09** | As an educator, I want to organise my documents by dragging and dropping them into folders so that managing large sets of worksheets stays effortless. | `Planned` |
+| **US-ED-07a** | As an educator, I want to create and delete folders by right-clicking on the left pane so that I can structure my library by class, term, or topic. | `Planned` |
+| **US-ED-07b** | As an educator, I want to organise my documents by dragging and dropping them into folders so that managing large sets of worksheets stays effortless. | `Planned` |
 
 ---
 
