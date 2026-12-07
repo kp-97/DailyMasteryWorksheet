@@ -14,8 +14,16 @@ import {
   Pencil,
   Plus,
   Search,
+  Tag,
   Trash2,
+  X,
 } from "lucide-react";
+import {
+  extractUniqueSubjects,
+  extractUniqueTags,
+  filterWorksheetSummaries,
+  hasActiveLibraryFilter,
+} from "../lib/libraryFilter";
 import { useWorksheetStore } from "../store/useWorksheetStore";
 import type { Folder, WorksheetSummary } from "../types/worksheet";
 
@@ -49,6 +57,8 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
   const moveWorksheet = useWorksheetStore((s) => s.moveWorksheet);
 
   const [query, setQuery] = useState("");
+  const [selectedSubject, setSelectedSubject] = useState("");
+  const [selectedTag, setSelectedTag] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmDeleteFolderId, setConfirmDeleteFolderId] = useState<string | null>(null);
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
@@ -114,15 +124,50 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
 
   const trimmedQuery = query.trim().toLowerCase();
 
-  const filtered = useMemo(() => {
-    if (!trimmedQuery) return summaries;
-    return summaries.filter(
-      (s) =>
-        s.title.toLowerCase().includes(trimmedQuery) ||
-        s.subject.toLowerCase().includes(trimmedQuery) ||
-        s.tags.some((t) => t.toLowerCase().includes(trimmedQuery))
-    );
-  }, [summaries, trimmedQuery]);
+  const subjects = useMemo(() => extractUniqueSubjects(summaries), [summaries]);
+  const tags = useMemo(() => extractUniqueTags(summaries), [summaries]);
+
+  useEffect(() => {
+    if (
+      !loadingLibrary &&
+      selectedSubject &&
+      !subjects.some((s) => s.toLowerCase() === selectedSubject.toLowerCase())
+    ) {
+      setSelectedSubject("");
+    }
+  }, [loadingLibrary, selectedSubject, subjects]);
+
+  useEffect(() => {
+    if (
+      !loadingLibrary &&
+      selectedTag &&
+      !tags.some((t) => t.toLowerCase() === selectedTag.toLowerCase())
+    ) {
+      setSelectedTag("");
+    }
+  }, [loadingLibrary, selectedTag, tags]);
+
+  const activeFilter = useMemo(
+    () => ({
+      query,
+      subject: selectedSubject,
+      tag: selectedTag,
+    }),
+    [query, selectedSubject, selectedTag]
+  );
+
+  const isFilterActive = hasActiveLibraryFilter(activeFilter);
+
+  const clearFilters = () => {
+    setQuery("");
+    setSelectedSubject("");
+    setSelectedTag("");
+  };
+
+  const filtered = useMemo(
+    () => filterWorksheetSummaries(summaries, activeFilter),
+    [summaries, activeFilter]
+  );
 
   const folderById = useMemo(() => {
     const map = new Map<string, Folder>();
@@ -188,13 +233,18 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
   };
 
   const folderMatchesSearch = (folderId: string): boolean => {
-    if (!trimmedQuery) return true;
+    if (!isFilterActive) return true;
+    const hasFacetFilter = Boolean(selectedSubject || selectedTag);
     const visited = new Set<string>();
     const walk = (id: string): boolean => {
       if (visited.has(id)) return false;
       visited.add(id);
-      const folder = folderById.get(id);
-      if (folder && folder.name.toLowerCase().includes(trimmedQuery)) return true;
+      if (!hasFacetFilter && trimmedQuery) {
+        const folder = folderById.get(id);
+        if (folder && folder.name.toLowerCase().includes(trimmedQuery)) {
+          return true;
+        }
+      }
       if ((worksheetsByFolder.map.get(id) ?? []).length > 0) return true;
       return (childFoldersByParent.get(id) ?? []).some((c) => walk(c.id));
     };
@@ -533,7 +583,7 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
       folderMatchesSearch(c.id)
     );
     const totalCount = countSubtreeWorksheets(folder.id);
-    const isCollapsed = trimmedQuery ? false : Boolean(collapsedFolders[folder.id]);
+    const isCollapsed = isFilterActive ? false : Boolean(collapsedFolders[folder.id]);
     const isDropTarget = dragOverTarget === folder.id;
     const isDraggingThis =
       draggingItem?.kind === "folder" && draggingItem.id === folder.id;
@@ -684,7 +734,14 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
         folderMatchesSearch(f.id)
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [childFoldersByParent, trimmedQuery, worksheetsByFolder]
+    [
+      childFoldersByParent,
+      isFilterActive,
+      selectedSubject,
+      selectedTag,
+      trimmedQuery,
+      worksheetsByFolder,
+    ]
   );
 
   const contextFolder = contextMenu?.folderId
@@ -724,6 +781,70 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
             className="w-full rounded-md border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none"
           />
         </div>
+
+        {(subjects.length > 0 || tags.length > 0 || isFilterActive) && (
+          <div className="space-y-2">
+            {subjects.length > 0 && (
+              <select
+                aria-label="Filter by subject"
+                value={selectedSubject}
+                onChange={(e) => setSelectedSubject(e.target.value)}
+                className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700 focus:border-slate-400 focus:bg-white focus:outline-none"
+              >
+                <option value="">All subjects</option>
+                {subjects.map((subject) => (
+                  <option key={subject} value={subject}>
+                    {subject}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {tags.length > 0 && (
+              <div
+                aria-label="Filter by tag"
+                className="flex flex-wrap items-center gap-1"
+              >
+                {tags.map((tag) => {
+                  const active =
+                    selectedTag.toLowerCase() === tag.toLowerCase();
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedTag(active ? "" : tag)}
+                      className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
+                        active
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+                      }`}
+                    >
+                      <Tag className="h-2.5 w-2.5 shrink-0" />
+                      <span className="max-w-[110px] truncate">{tag}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {isFilterActive && (
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">
+                  {filtered.length} of {summaries.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <X className="h-3 w-3" />
+                  Clear filters
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div
@@ -744,8 +865,17 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
           <div className="px-3 py-8 text-center">
             <FileText className="mx-auto h-6 w-6 text-slate-300" />
             <p className="mt-2 text-xs text-slate-500">
-              {query ? "No matching worksheets." : "No worksheets yet."}
+              {isFilterActive ? "No matching worksheets." : "No worksheets yet."}
             </p>
+            {isFilterActive && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-2">

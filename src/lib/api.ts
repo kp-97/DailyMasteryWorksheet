@@ -1,3 +1,4 @@
+import { filterWorksheetSummaries } from "./libraryFilter";
 import { isTauriRuntime } from "./releases";
 import type {
   AppInfo,
@@ -225,13 +226,22 @@ export async function getMcpConfigInfo(): Promise<McpConfigInfo> {
   };
 }
 
-export async function listWorksheets(): Promise<WorksheetSummary[]> {
+export async function listWorksheets(
+  query?: string,
+  subject?: string,
+  tag?: string
+): Promise<WorksheetSummary[]> {
   if (isTauriRuntime()) {
-    return tauriInvoke<WorksheetSummary[]>("list_worksheets");
+    return tauriInvoke<WorksheetSummary[]>("list_worksheets", {
+      query: query?.trim() || null,
+      subject: subject?.trim() || null,
+      tag: tag?.trim() || null,
+    });
   }
-  return [...mockStore]
+  const sorted = [...mockStore]
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     .map(toSummary);
+  return filterWorksheetSummaries(sorted, { query, subject, tag });
 }
 
 export async function getWorksheet(id: string): Promise<WorksheetDocument> {
