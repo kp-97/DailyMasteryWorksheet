@@ -316,6 +316,8 @@ pub struct DiagramBlock {
 pub struct Folder {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 

@@ -10,6 +10,7 @@ import {
   getWorksheet,
   listFolders,
   listWorksheets,
+  moveFolder,
   moveWorksheetToFolder,
   renameFolder,
   saveWorksheet,
@@ -43,8 +44,9 @@ interface WorksheetState {
   createNewWorksheet: (title?: string, subject?: string) => Promise<void>;
   duplicateExisting: (id: string) => Promise<void>;
   deleteExisting: (id: string) => Promise<void>;
-  createNewFolder: (name: string) => Promise<Folder | null>;
+  createNewFolder: (name: string, parentId?: string | null) => Promise<Folder | null>;
   renameExistingFolder: (id: string, name: string) => Promise<void>;
+  moveExistingFolder: (id: string, parentId: string | null) => Promise<void>;
   deleteExistingFolder: (id: string) => Promise<void>;
   moveWorksheet: (worksheetId: string, folderId: string | null) => Promise<void>;
   updateActiveDoc: (updater: (doc: WorksheetDocument) => WorksheetDocument) => void;
@@ -206,10 +208,10 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }
   },
 
-  createNewFolder: async (name: string) => {
+  createNewFolder: async (name: string, parentId?: string | null) => {
     set({ errorMessage: null });
     try {
-      const created = await createFolder(name);
+      const created = await createFolder(name, parentId ?? null);
       const folders = await listFolders();
       set({ folders });
       return created;
@@ -232,6 +234,20 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       set({
         errorMessage:
           err instanceof Error ? err.message : "Failed to rename folder.",
+      });
+    }
+  },
+
+  moveExistingFolder: async (id: string, parentId: string | null) => {
+    set({ errorMessage: null });
+    try {
+      await moveFolder(id, parentId);
+      const folders = await listFolders();
+      set({ folders });
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to move folder.",
       });
     }
   },

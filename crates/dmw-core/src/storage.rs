@@ -21,6 +21,8 @@ pub enum StorageError {
     NotFound(String),
     #[error("Folder '{0}' not found")]
     FolderNotFound(String),
+    #[error("Invalid folder move: {0}")]
+    InvalidFolderMove(String),
     #[error("Block '{0}' not found in worksheet")]
     BlockNotFound(String),
     #[error("Revision conflict: expected {expected}, found {actual}")]
@@ -63,6 +65,7 @@ impl WorksheetRepository {
             "CREATE TABLE IF NOT EXISTS folders (
                 id          TEXT PRIMARY KEY,
                 name        TEXT NOT NULL,
+                parent_id   TEXT,
                 created_at  TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS worksheets (
@@ -78,6 +81,29 @@ impl WorksheetRepository {
             );
             CREATE INDEX IF NOT EXISTS idx_worksheets_updated
                 ON worksheets(updated_at DESC);",
+        )?;
+
+        let has_parent_id = {
+            let mut stmt = conn.prepare("PRAGMA table_info(folders)")?;
+            let mut rows = stmt.query([])?;
+            let mut found = false;
+            while let Some(row) = rows.next()? {
+                let col_name: String = row.get(1)?;
+                if col_name == "parent_id" {
+                    found = true;
+                    break;
+                }
+            }
+            found
+        };
+
+        if !has_parent_id {
+            conn.execute("ALTER TABLE folders ADD COLUMN parent_id TEXT", [])?;
+        }
+
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders(parent_id)",
+            [],
         )?;
 
         let has_folder_id = {
@@ -381,33 +407,45 @@ impl WorksheetRepository {
     pub fn list_folders(&self) -> StorageResult<Vec<Folder>> {
         let conn = self.connect()?;
         let mut stmt = conn.prepare(
-            "SELECT id, name, created_at FROM folders ORDER BY name COLLATE NOCASE ASC, created_at ASC",
+            "SELECT id, name, parent_id, created_at FROM folders ORDER BY name COLLATE NOCASE ASC, created_at ASC",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, String>(3)?,
             ))
         })?;
 
         let mut folders = Vec::new();
         for row in rows {
-            let (id, name, created_at_str) = row?;
+            let (id, name, parent_id, created_at_str) = row?;
             let created_at = DateTime::parse_from_rfc3339(&created_at_str)
                 .map(|dt| dt.with_timezone(&Utc))
                 .unwrap_or_else(|_| Utc::now());
             folders.push(Folder {
                 id,
                 name,
+                parent_id,
                 created_at,
             });
         }
         Ok(folders)
     }
 
-    pub fn create_folder(&self, name: &str) -> StorageResult<Folder> {
+    pub fn create_folder(&self, name: &str, parent_id: Option<&str>) -> StorageResult<Folder> {
         let conn = self.connect()?;
+        if let Some(pid) = parent_id {
+            let exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM folders WHERE id = ?1", params![pid], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            if exists.is_none() {
+                return Err(StorageError::FolderNotFound(pid.to_string()));
+            }
+        }
         let clean_name = name.trim();
         let clean_name = if clean_name.is_empty() {
             "New Folder".to_string()
@@ -417,11 +455,17 @@ impl WorksheetRepository {
         let folder = Folder {
             id: format!("fld_{}", uuid::Uuid::new_v4().simple()),
             name: clean_name,
+            parent_id: parent_id.map(str::to_string),
             created_at: Utc::now(),
         };
         conn.execute(
-            "INSERT INTO folders (id, name, created_at) VALUES (?1, ?2, ?3)",
-            params![folder.id, folder.name, folder.created_at.to_rfc3339()],
+            "INSERT INTO folders (id, name, parent_id, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                folder.id,
+                folder.name,
+                folder.parent_id,
+                folder.created_at.to_rfc3339()
+            ],
         )?;
         Ok(folder)
     }
@@ -443,10 +487,10 @@ impl WorksheetRepository {
             return Err(StorageError::FolderNotFound(id.to_string()));
         }
 
-        let created_at_str: String = conn.query_row(
-            "SELECT created_at FROM folders WHERE id = ?1",
+        let (parent_id, created_at_str): (Option<String>, String) = conn.query_row(
+            "SELECT parent_id, created_at FROM folders WHERE id = ?1",
             params![id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         let created_at = DateTime::parse_from_rfc3339(&created_at_str)
             .map(|dt| dt.with_timezone(&Utc))
@@ -455,22 +499,89 @@ impl WorksheetRepository {
         Ok(Folder {
             id: id.to_string(),
             name: clean_name,
+            parent_id,
             created_at,
         })
+    }
+
+    pub fn move_folder(&self, id: &str, parent_id: Option<&str>) -> StorageResult<()> {
+        let conn = self.connect()?;
+
+        let exists: Option<i64> = conn
+            .query_row("SELECT 1 FROM folders WHERE id = ?1", params![id], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        if exists.is_none() {
+            return Err(StorageError::FolderNotFound(id.to_string()));
+        }
+
+        if let Some(pid) = parent_id {
+            if pid == id {
+                return Err(StorageError::InvalidFolderMove(
+                    "Cannot move a folder into itself.".to_string(),
+                ));
+            }
+            let parent_exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM folders WHERE id = ?1", params![pid], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            if parent_exists.is_none() {
+                return Err(StorageError::FolderNotFound(pid.to_string()));
+            }
+
+            // Walk ancestors of target parent to prevent cycles
+            let mut cursor = Some(pid.to_string());
+            while let Some(curr) = cursor {
+                if curr == id {
+                    return Err(StorageError::InvalidFolderMove(
+                        "Cannot move a folder into one of its own subfolders.".to_string(),
+                    ));
+                }
+                cursor = conn
+                    .query_row(
+                        "SELECT parent_id FROM folders WHERE id = ?1",
+                        params![curr],
+                        |row| row.get::<_, Option<String>>(0),
+                    )
+                    .optional()?
+                    .flatten();
+            }
+        }
+
+        conn.execute(
+            "UPDATE folders SET parent_id = ?1 WHERE id = ?2",
+            params![parent_id, id],
+        )?;
+        Ok(())
     }
 
     pub fn delete_folder(&self, id: &str) -> StorageResult<()> {
         let mut conn = self.connect()?;
         let tx = conn.transaction()?;
 
-        tx.execute(
-            "UPDATE worksheets SET folder_id = NULL WHERE folder_id = ?1",
-            params![id],
-        )?;
-        let affected = tx.execute("DELETE FROM folders WHERE id = ?1", params![id])?;
-        if affected == 0 {
+        let parent_id: Option<Option<String>> = tx
+            .query_row(
+                "SELECT parent_id FROM folders WHERE id = ?1",
+                params![id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()?;
+        let Some(promoted_parent) = parent_id else {
             return Err(StorageError::FolderNotFound(id.to_string()));
-        }
+        };
+
+        // Promote child folders and worksheets to the deleted folder's parent (or root)
+        tx.execute(
+            "UPDATE folders SET parent_id = ?1 WHERE parent_id = ?2",
+            params![promoted_parent, id],
+        )?;
+        tx.execute(
+            "UPDATE worksheets SET folder_id = ?1 WHERE folder_id = ?2",
+            params![promoted_parent, id],
+        )?;
+        tx.execute("DELETE FROM folders WHERE id = ?1", params![id])?;
 
         tx.commit()?;
         Ok(())
@@ -596,8 +707,8 @@ mod tests {
 
         assert!(repo.list_folders().unwrap().is_empty());
 
-        let calc = repo.create_folder("Calculus").unwrap();
-        let alg = repo.create_folder("Algebra").unwrap();
+        let calc = repo.create_folder("Calculus", None).unwrap();
+        let alg = repo.create_folder("Algebra", None).unwrap();
         assert!(calc.id.starts_with("fld_"));
 
         // Folders are returned sorted case-insensitively by name
@@ -679,7 +790,7 @@ mod tests {
         }
 
         let repo = WorksheetRepository::open(&db_path).unwrap();
-        let folder = repo.create_folder("Migrated Folder").unwrap();
+        let folder = repo.create_folder("Migrated Folder", None).unwrap();
         let ws = repo.create(&make_doc("Legacy Worksheet")).unwrap();
         repo.move_worksheet_to_folder(&ws.id, Some(&folder.id))
             .unwrap();
@@ -687,5 +798,49 @@ mod tests {
         let listed = repo.list(None, None, None, None).unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].folder_id.as_deref(), Some(folder.id.as_str()));
+    }
+
+    #[test]
+    fn nested_folders_cycle_prevention_and_promotion() {
+        let dir = tempdir().unwrap();
+        let repo = WorksheetRepository::open(dir.path().join("nested.db")).unwrap();
+
+        let root = repo.create_folder("Math", None).unwrap();
+        let child = repo.create_folder("Calculus", Some(&root.id)).unwrap();
+        let grandchild = repo.create_folder("Integration", Some(&child.id)).unwrap();
+        assert_eq!(child.parent_id.as_deref(), Some(root.id.as_str()));
+        assert_eq!(grandchild.parent_id.as_deref(), Some(child.id.as_str()));
+
+        // Cycle prevention: cannot move root into itself or into grandchild
+        assert!(matches!(
+            repo.move_folder(&root.id, Some(&root.id)),
+            Err(StorageError::InvalidFolderMove(_))
+        ));
+        assert!(matches!(
+            repo.move_folder(&root.id, Some(&grandchild.id)),
+            Err(StorageError::InvalidFolderMove(_))
+        ));
+
+        // Moving grandchild to root works
+        repo.move_folder(&grandchild.id, None).unwrap();
+        let folders = repo.list_folders().unwrap();
+        let gc = folders.iter().find(|f| f.id == grandchild.id).unwrap();
+        assert_eq!(gc.parent_id, None);
+
+        // Nest grandchild back under child, attach a worksheet to child, then delete child
+        repo.move_folder(&grandchild.id, Some(&child.id)).unwrap();
+        let ws = repo.create(&make_doc("IBP Drill")).unwrap();
+        repo.move_worksheet_to_folder(&ws.id, Some(&child.id))
+            .unwrap();
+
+        repo.delete_folder(&child.id).unwrap();
+
+        // Both grandchild folder and worksheet are promoted to `root`
+        let folders = repo.list_folders().unwrap();
+        let gc = folders.iter().find(|f| f.id == grandchild.id).unwrap();
+        assert_eq!(gc.parent_id.as_deref(), Some(root.id.as_str()));
+        let summaries = repo.list(None, None, None, None).unwrap();
+        let s = summaries.iter().find(|x| x.id == ws.id).unwrap();
+        assert_eq!(s.folder_id.as_deref(), Some(root.id.as_str()));
     }
 }

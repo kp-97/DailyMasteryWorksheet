@@ -345,14 +345,24 @@ export async function listFolders(): Promise<Folder[]> {
   );
 }
 
-export async function createFolder(name: string): Promise<Folder> {
+export async function createFolder(
+  name: string,
+  parentId?: string | null
+): Promise<Folder> {
   if (isTauriRuntime()) {
-    return tauriInvoke<Folder>("create_folder", { name });
+    return tauriInvoke<Folder>("create_folder", {
+      name,
+      parentId: parentId ?? null,
+    });
+  }
+  if (parentId && !mockFolders.some((f) => f.id === parentId)) {
+    throw new Error(`Folder '${parentId}' not found`);
   }
   const cleanName = name.trim() || "New Folder";
   const folder: Folder = {
     id: `fld_${Math.random().toString(36).slice(2, 10)}`,
     name: cleanName,
+    parent_id: parentId ?? null,
     created_at: nowIso(),
   };
   mockFolders = [...mockFolders, folder];
@@ -371,17 +381,54 @@ export async function renameFolder(id: string, name: string): Promise<Folder> {
   return structuredClone(updated);
 }
 
+export async function moveFolder(
+  id: string,
+  parentId: string | null
+): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>("move_folder", { id, parentId });
+    return;
+  }
+  const idx = mockFolders.findIndex((f) => f.id === id);
+  if (idx < 0) throw new Error(`Folder '${id}' not found`);
+  if (parentId !== null) {
+    if (parentId === id) {
+      throw new Error("Cannot move a folder into itself.");
+    }
+    if (!mockFolders.some((f) => f.id === parentId)) {
+      throw new Error(`Folder '${parentId}' not found`);
+    }
+    let cursor: string | null | undefined = parentId;
+    while (cursor) {
+      if (cursor === id) {
+        throw new Error("Cannot move a folder into one of its own subfolders.");
+      }
+      cursor = mockFolders.find((f) => f.id === cursor)?.parent_id ?? null;
+    }
+  }
+  mockFolders[idx] = { ...mockFolders[idx], parent_id: parentId };
+}
+
 export async function deleteFolder(id: string): Promise<void> {
   if (isTauriRuntime()) {
     await tauriInvoke<void>("delete_folder", { id });
     return;
   }
-  const exists = mockFolders.some((f) => f.id === id);
-  if (!exists) throw new Error(`Folder '${id}' not found`);
-  mockFolders = mockFolders.filter((f) => f.id !== id);
+  const target = mockFolders.find((f) => f.id === id);
+  if (!target) throw new Error(`Folder '${id}' not found`);
+  const promotedParent = target.parent_id ?? null;
+  mockFolders = mockFolders
+    .filter((f) => f.id !== id)
+    .map((f) =>
+      f.parent_id === id ? { ...f, parent_id: promotedParent } : f
+    );
   for (const [wsId, fId] of mockWorksheetFolders.entries()) {
     if (fId === id) {
-      mockWorksheetFolders.delete(wsId);
+      if (promotedParent) {
+        mockWorksheetFolders.set(wsId, promotedParent);
+      } else {
+        mockWorksheetFolders.delete(wsId);
+      }
     }
   }
 }

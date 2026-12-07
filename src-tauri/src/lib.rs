@@ -259,15 +259,23 @@ fn list_folders() -> Result<Vec<Folder>, String> {
 }
 
 #[tauri::command]
-fn create_folder(name: String) -> Result<Folder, String> {
+fn create_folder(name: String, parent_id: Option<String>) -> Result<Folder, String> {
     let repo = open_repo()?;
-    repo.create_folder(&name).map_err(|e| e.to_string())
+    repo.create_folder(&name, parent_id.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn rename_folder(id: String, name: String) -> Result<Folder, String> {
     let repo = open_repo()?;
     repo.rename_folder(&id, &name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn move_folder(id: String, parent_id: Option<String>) -> Result<(), String> {
+    let repo = open_repo()?;
+    repo.move_folder(&id, parent_id.as_deref())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -440,6 +448,7 @@ pub fn run() {
             list_folders,
             create_folder,
             rename_folder,
+            move_folder,
             delete_folder,
             move_worksheet_to_folder,
             save_worksheet,
