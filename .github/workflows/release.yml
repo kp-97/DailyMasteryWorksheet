@@ -288,4 +288,4 @@ jobs:
           TAG: ${{ needs.prepare-release.outputs.tag }}
         run: |
           set -euo pipefail
-          gh release edit "${TAG}" --draft=false --latest
+          gh release edit "${TAG}" --repo "${{ github.repository }}" --draft=false --latest
