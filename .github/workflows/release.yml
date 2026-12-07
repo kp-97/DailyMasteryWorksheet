@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   prepare-release:
-    name: Compute Release Version
+    name: Compute & Draft Release
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.calc.outputs.version }}
@@ -81,8 +81,24 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+      - name: Ensure draft GitHub Release exists
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.calc.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" \
+              --draft \
+              --target "${TARGET_SHA}" \
+              --title "DailyMasteryWorksheet ${TAG}" \
+              --notes "See the assets below to download and install this release."
+          fi
+
   publish-tauri:
-    name: Build & Publish (${{ matrix.platform }})
+    name: Build & Upload (${{ matrix.platform }})
     needs: prepare-release
     runs-on: ${{ matrix.platform }}
     strategy:
@@ -235,7 +251,7 @@ jobs:
           chmod +x src-tauri/binaries/tectonic-x86_64-unknown-linux-gnu
           rm -rf "${tmp_dir}"
 
-      - name: Build Tauri application & publish signed release
+      - name: Build Tauri application & upload signed assets to draft release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -245,7 +261,21 @@ jobs:
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: 'DailyMasteryWorksheet ${{ env.RELEASE_TAG }}'
           releaseBody: 'See the assets below to download and install this release.'
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+  publish-release:
+    name: Publish Release
+    needs: [prepare-release, publish-tauri]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish GitHub Release (creates tag and exposes latest.json)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release edit "${TAG}" --draft=false --latest
