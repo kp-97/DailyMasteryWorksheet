@@ -17,6 +17,7 @@ dmw-core = { path = "../crates/dmw-core" }
 dmw-latex = { path = "../crates/dmw-latex" }
 serde.workspace = true
 serde_json.workspace = true
+uuid.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

@@ -1,5 +1,8 @@
 use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::Duration;
 
 use base64::Engine as _;
 use dmw_core::paths::{app_data_dir, assets_dir, default_db_path, tectonic_cache_dir};
@@ -13,6 +16,7 @@ use dmw_core::validate::{has_errors, validate_worksheet};
 use dmw_latex::runner::{compile_worksheet, discover_tex_engine, CompileResult};
 use dmw_latex::template::render_worksheet_latex;
 use serde::Serialize;
+use tauri::Manager as _;
 
 #[derive(Debug, Serialize)]
 pub struct AppInfo {
@@ -35,6 +39,75 @@ pub struct McpConfigInfo {
     pub binary_path: String,
     pub data_dir: String,
     pub claude_desktop_json: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct McpServerStatus {
+    pub running: bool,
+    pub binary_found: bool,
+    pub binary_path: String,
+    pub endpoint_url: Option<String>,
+    pub health_url: Option<String>,
+    pub token: Option<String>,
+    pub port: u16,
+}
+
+const DEFAULT_MCP_HTTP_PORT: u16 = 3847;
+
+struct RunningMcpServer {
+    child: Child,
+    port: u16,
+    token: String,
+}
+
+#[derive(Default)]
+struct McpServerState(Mutex<Option<RunningMcpServer>>);
+
+impl McpServerState {
+    fn stop_locked(guard: &mut Option<RunningMcpServer>) {
+        if let Some(mut srv) = guard.take() {
+            let _ = srv.child.kill();
+            let _ = srv.child.wait();
+        }
+    }
+
+    fn status_from_guard(guard: &mut Option<RunningMcpServer>) -> McpServerStatus {
+        let binary_path_buf = resolve_mcp_binary_path();
+        let binary_found = binary_path_buf.is_file();
+        let binary_path = binary_path_buf.to_string_lossy().to_string();
+
+        // Check if a previously spawned child exited unexpectedly
+        if let Some(srv) = guard.as_mut() {
+            match srv.child.try_wait() {
+                Ok(Some(_)) | Err(_) => {
+                    *guard = None;
+                }
+                Ok(None) => {}
+            }
+        }
+
+        if let Some(srv) = guard.as_ref() {
+            McpServerStatus {
+                running: true,
+                binary_found,
+                binary_path,
+                endpoint_url: Some(format!("http://127.0.0.1:{}/mcp", srv.port)),
+                health_url: Some(format!("http://127.0.0.1:{}/health", srv.port)),
+                token: Some(srv.token.clone()),
+                port: srv.port,
+            }
+        } else {
+            McpServerStatus {
+                running: false,
+                binary_found,
+                binary_path,
+                endpoint_url: None,
+                health_url: None,
+                token: None,
+                port: DEFAULT_MCP_HTTP_PORT,
+            }
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -323,6 +396,95 @@ fn get_mcp_config_info() -> McpConfigInfo {
         data_dir,
         claude_desktop_json,
     }
+}
+
+#[tauri::command]
+fn get_mcp_server_status(
+    state: tauri::State<'_, McpServerState>,
+) -> Result<McpServerStatus, String> {
+    let mut guard = state
+        .0
+        .lock()
+        .map_err(|_| "MCP server state lock poisoned".to_string())?;
+    Ok(McpServerState::status_from_guard(&mut guard))
+}
+
+#[tauri::command]
+fn start_mcp_server(
+    state: tauri::State<'_, McpServerState>,
+    port: Option<u16>,
+) -> Result<McpServerStatus, String> {
+    let mut guard = state
+        .0
+        .lock()
+        .map_err(|_| "MCP server state lock poisoned".to_string())?;
+
+    // If already running, return current status
+    let current = McpServerState::status_from_guard(&mut guard);
+    if current.running {
+        return Ok(current);
+    }
+
+    let binary_path = resolve_mcp_binary_path();
+    if !binary_path.is_file() {
+        return Err(format!(
+            "dmw-mcp binary not found at '{}'. In dev mode, run `cargo build --release -p dmw-mcp` first.",
+            binary_path.display()
+        ));
+    }
+
+    let port = port.unwrap_or(DEFAULT_MCP_HTTP_PORT);
+    let token = uuid::Uuid::new_v4().to_string();
+    let data_dir = app_data_dir();
+
+    let mut cmd = Command::new(&binary_path);
+    cmd.arg("--http")
+        .arg(port.to_string())
+        .arg("--token")
+        .arg(&token)
+        .env("DMW_DATA_DIR", &data_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to start dmw-mcp server: {e}"))?;
+
+    // Briefly wait to verify the process did not immediately exit (e.g. port in use)
+    std::thread::sleep(Duration::from_millis(180));
+    match child.try_wait() {
+        Ok(Some(status)) => {
+            return Err(format!(
+                "dmw-mcp exited immediately with status {status}. Port {port} may already be in use."
+            ));
+        }
+        Ok(None) => {}
+        Err(e) => {
+            let _ = child.kill();
+            return Err(format!("Failed to check dmw-mcp status: {e}"));
+        }
+    }
+
+    *guard = Some(RunningMcpServer { child, port, token });
+    Ok(McpServerState::status_from_guard(&mut guard))
+}
+
+#[tauri::command]
+fn stop_mcp_server(state: tauri::State<'_, McpServerState>) -> Result<McpServerStatus, String> {
+    let mut guard = state
+        .0
+        .lock()
+        .map_err(|_| "MCP server state lock poisoned".to_string())?;
+    McpServerState::stop_locked(&mut guard);
+    Ok(McpServerState::status_from_guard(&mut guard))
 }
 
 #[tauri::command]
@@ -666,10 +828,14 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
     builder
+        .manage(McpServerState::default())
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             get_engine_status,
             get_mcp_config_info,
+            get_mcp_server_status,
+            start_mcp_server,
+            stop_mcp_server,
             list_worksheets,
             get_worksheet,
             create_worksheet,
@@ -688,8 +854,17 @@ pub fn run() {
             export_both_pdfs_cmd,
             export_zip_bundle_cmd,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running DailyMasteryWorksheet");
+        .build(tauri::generate_context!())
+        .expect("error while building DailyMasteryWorksheet")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app_handle.try_state::<McpServerState>() {
+                    if let Ok(mut guard) = state.0.lock() {
+                        McpServerState::stop_locked(&mut guard);
+                    }
+                }
+            }
+        });
 }
 
 #[cfg(test)]

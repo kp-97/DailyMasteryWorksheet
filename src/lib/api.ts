@@ -8,6 +8,7 @@ import type {
   ExportMode,
   Folder,
   McpConfigInfo,
+  McpServerStatus,
   WorksheetDocument,
   WorksheetSummary,
 } from "../types/worksheet";
@@ -225,6 +226,46 @@ export async function getMcpConfigInfo(): Promise<McpConfigInfo> {
     data_dir: dataDir,
     claude_desktop_json: JSON.stringify(config, null, 2),
   };
+}
+
+let mockMcpRunning = false;
+let mockMcpToken: string | null = null;
+let mockMcpPort = 3847;
+
+export async function getMcpServerStatus(): Promise<McpServerStatus> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<McpServerStatus>("get_mcp_server_status");
+  }
+  return {
+    running: mockMcpRunning,
+    binary_found: true,
+    binary_path: "/usr/local/bin/dmw-mcp",
+    endpoint_url: mockMcpRunning ? `http://127.0.0.1:${mockMcpPort}/mcp` : null,
+    health_url: mockMcpRunning ? `http://127.0.0.1:${mockMcpPort}/health` : null,
+    token: mockMcpRunning ? mockMcpToken : null,
+    port: mockMcpPort,
+  };
+}
+
+export async function startMcpServer(port?: number): Promise<McpServerStatus> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<McpServerStatus>("start_mcp_server", {
+      port: port ?? null,
+    });
+  }
+  mockMcpPort = port ?? 3847;
+  mockMcpRunning = true;
+  mockMcpToken = mockMcpToken ?? "dev-preview-token-1234";
+  return getMcpServerStatus();
+}
+
+export async function stopMcpServer(): Promise<McpServerStatus> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<McpServerStatus>("stop_mcp_server");
+  }
+  mockMcpRunning = false;
+  mockMcpToken = null;
+  return getMcpServerStatus();
 }
 
 export async function listWorksheets(
