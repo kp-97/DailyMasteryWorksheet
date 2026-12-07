@@ -1,0 +1,182 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Path filter
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            backend:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'crates/**'
+              - 'src-tauri/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'package.json'
+              - 'package-lock.json'
+              - 'index.html'
+              - 'vite.config.*'
+              - 'tsconfig*.json'
+              - 'tailwind.config.*'
+              - 'postcss.config.*'
+              - 'src/**'
+              - '.github/workflows/ci.yml'
+
+  backend-ci:
+    name: Backend CI (Rust)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check for Cargo workspace
+        id: check_cargo
+        run: |
+          if [ -f "Cargo.toml" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Cargo.toml not found yet (pre-bootstrap); skipping Rust checks."
+          fi
+
+      - name: Install Linux Tauri system dependencies
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: |
+          if [ -f "src-tauri/Cargo.toml" ]; then
+            sudo apt-get update
+            sudo apt-get install -y \
+              libwebkit2gtk-4.1-dev \
+              libappindicator3-dev \
+              librsvg2-dev \
+              patchelf \
+              libssl-dev \
+              libgtk-3-dev
+          fi
+
+      - name: Setup Rust toolchain
+        if: steps.check_cargo.outputs.exists == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust cache
+        if: steps.check_cargo.outputs.exists == 'true'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust tests
+        if: steps.check_cargo.outputs.exists == 'true'
+        run: cargo test --workspace
+
+  frontend-ci:
+    name: Frontend CI (React / TS)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check for package.json
+        id: check_pkg
+        run: |
+          if [ -f "package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "package.json not found yet (pre-bootstrap); skipping frontend checks."
+          fi
+
+      - name: Setup Node.js
+        if: steps.check_pkg.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm ci
+
+      - name: Typecheck
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm run typecheck --if-present
+
+      - name: Lint
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm run lint --if-present
+
+      - name: Test
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm run test --if-present
+
+      - name: Build
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: npm run build
+
+  ci-gate:
+    name: CI Gate
+    needs: [changes, backend-ci, frontend-ci]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate CI Gate
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BACKEND_RESULT: ${{ needs.backend-ci.result }}
+          FRONTEND_RESULT: ${{ needs.frontend-ci.result }}
+        run: |
+          echo "changes:     ${CHANGES_RESULT}"
+          echo "backend-ci:  ${BACKEND_RESULT}"
+          echo "frontend-ci: ${FRONTEND_RESULT}"
+
+          if [ "${CHANGES_RESULT}" != "success" ]; then
+            echo "::error::Path detection job did not succeed (${CHANGES_RESULT})."
+            exit 1
+          fi
+
+          if [ "${BACKEND_RESULT}" != "success" ] && [ "${BACKEND_RESULT}" != "skipped" ]; then
+            echo "::error::Backend CI failed (${BACKEND_RESULT})."
+            exit 1
+          fi
+
+          if [ "${FRONTEND_RESULT}" != "success" ] && [ "${FRONTEND_RESULT}" != "skipped" ]; then
+            echo "::error::Frontend CI failed (${FRONTEND_RESULT})."
+            exit 1
+          fi
+
+          echo "CI Gate passed."
