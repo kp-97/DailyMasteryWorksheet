@@ -36,11 +36,36 @@ pub(super) fn render_blocks(
     }
 
     let mut body_latex = String::new();
-    let mut appendix_latex = String::new();
+    let appendix_latex = String::new();
 
-    for block in &doc.blocks {
+    if mode == ExportMode::AnswerKeyAppendix {
+        body_latex.push_str("\\section*{Answers}\n");
+        let mut rendered_any = false;
+        for block in &doc.blocks {
+            if let Block::Answer(a) = block {
+                let qnum = a
+                    .question_id
+                    .as_deref()
+                    .and_then(|qid| question_numbers.get(qid).copied());
+                body_latex.push_str(&render_answer_block(a, qnum));
+                rendered_any = true;
+            }
+        }
+        if !rendered_any {
+            body_latex.push_str(
+                "{\\small\\color{dmwMuted}\\textit{No answers have been added to this worksheet yet.}}\n",
+            );
+        }
+        let _ = standalone_answers;
+        return (body_latex, appendix_latex);
+    }
+
+    for (idx, block) in doc.blocks.iter().enumerate() {
         match block {
             Block::Section(s) => {
+                if is_student_mode && is_answer_only_section(&doc.blocks, idx) {
+                    continue;
+                }
                 body_latex.push_str(&format!("\n% @dmw:block_start id={} type=section\n", s.id));
                 if s.page_break_before {
                     body_latex.push_str("\\clearpage\n");
@@ -224,11 +249,7 @@ pub(super) fn render_blocks(
                     }
                 }
                 ExportMode::AnswerKeyAppendix => {
-                    let qnum = a
-                        .question_id
-                        .as_deref()
-                        .and_then(|qid| question_numbers.get(qid).copied());
-                    appendix_latex.push_str(&render_answer_block(a, qnum));
+                    // Handled by the answers-only early return above.
                 }
             },
             Block::Diagram(dg) => {
@@ -279,6 +300,22 @@ pub(super) fn render_blocks(
     let _ = standalone_answers;
 
     (body_latex, appendix_latex)
+}
+
+/// Returns `true` if the section at `section_idx` is followed exclusively by
+/// `Block::Answer` blocks (at least one) before the next `Block::Section` or
+/// end of document. Such sections are omitted in Student mode so no dangling
+/// "Answer Key" heading leaks into the student handout.
+fn is_answer_only_section(blocks: &[Block], section_idx: usize) -> bool {
+    let mut saw_answer = false;
+    for block in &blocks[section_idx + 1..] {
+        match block {
+            Block::Section(_) => break,
+            Block::Answer(_) => saw_answer = true,
+            _ => return false,
+        }
+    }
+    saw_answer
 }
 
 fn render_workspace(ws: &WorkspaceConfig, field_name: &str, enable_forms: bool) -> String {

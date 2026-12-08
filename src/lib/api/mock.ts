@@ -145,6 +145,12 @@ export function generateMockTex(
     "",
   ];
   for (const b of doc.blocks) {
+    if (mode === "answer_key_appendix" && b.type !== "answer") {
+      continue;
+    }
+    if (mode === "student" && b.type === "answer") {
+      continue;
+    }
     lines.push(`% @dmw:block_start id=${b.id} type=${b.type}`);
     if (b.type === "section") {
       lines.push(`\\section*{${b.title}}`);
@@ -155,7 +161,7 @@ export function generateMockTex(
       lines.push(`\\textbf{${b.title}:} ${b.body}`);
     } else if (b.type === "question") {
       lines.push(`\\textbf{Question} (${b.points ?? 0} pts): ${b.prompt}`);
-    } else if (b.type === "answer" && mode !== "student") {
+    } else if (b.type === "answer") {
       lines.push(`\\textbf{Answer:} ${b.final_answer}`);
     } else if (b.type === "diagram") {
       lines.push(b.source);

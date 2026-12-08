@@ -1,7 +1,7 @@
 use dmw_core::schema::{
     Alignment, AnswerBlock, Block, DefinitionBlock, DiagramBlock, DiagramKind, Difficulty,
-    ExplanationBlock, ExportMode, QuestionBlock, WorksheetDocument, WorksheetMetadata,
-    WorkspaceConfig, WorkspaceKind,
+    ExplanationBlock, ExportMode, QuestionBlock, SectionBlock, WorksheetDocument,
+    WorksheetMetadata, WorkspaceConfig, WorkspaceKind,
 };
 use dmw_latex::template::render_worksheet_latex;
 
@@ -72,16 +72,56 @@ fn student_mode_emits_fillable_acroform_and_hides_answers() {
 }
 
 #[test]
+fn student_mode_omits_answer_only_sections_and_answer_blocks() {
+    let mut doc = sample_doc();
+    doc.blocks.insert(
+        2,
+        Block::Section(SectionBlock {
+            id: "sec_ans".to_string(),
+            title: "Answer Key".to_string(),
+            description: Some("Educator solutions".to_string()),
+            page_break_before: false,
+        }),
+    );
+
+    let tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(!tex.contains("Answer Key"));
+    assert!(!tex.contains("Educator solutions"));
+    assert!(!tex.contains("12x^3 - 5"));
+    assert!(!tex.contains("% @dmw:block_start id=sec_ans"));
+    assert!(tex.contains("Differentiate"));
+}
+
+#[test]
 fn answer_key_modes_omit_forms_and_include_solutions() {
     let inline = render_worksheet_latex(&sample_doc(), ExportMode::AnswerKeyInline, None).unwrap();
     assert!(!inline.contains("\\begin{Form}"));
+    assert!(inline.contains("Educator PDF (Inline Answers)"));
+    assert!(inline.contains("Differentiate"));
     assert!(inline.contains("12x^3 - 5"));
 
-    let appendix =
+    let answers_only =
         render_worksheet_latex(&sample_doc(), ExportMode::AnswerKeyAppendix, None).unwrap();
-    assert!(!appendix.contains("\\begin{Form}"));
-    assert!(appendix.contains("\\section*{Answer Key}"));
-    assert!(appendix.contains("12x^3 - 5"));
+    assert!(!answers_only.contains("\\begin{Form}"));
+    assert!(answers_only.contains("Answers PDF"));
+    assert!(answers_only.contains("\\section*{Answers}"));
+    assert!(answers_only.contains("12x^3 - 5"));
+    assert!(
+        !answers_only.contains("Differentiate"),
+        "Answers PDF must not include question prompts"
+    );
+    assert!(
+        !answers_only.contains("Power Rule"),
+        "Answers PDF must not include definitions"
+    );
+    assert!(
+        !answers_only.contains("Show all steps."),
+        "Answers PDF must not include student instructions"
+    );
+    assert!(
+        !answers_only.contains("\\clearpage"),
+        "Answers PDF should not insert a blank page before answers"
+    );
 }
 
 #[test]

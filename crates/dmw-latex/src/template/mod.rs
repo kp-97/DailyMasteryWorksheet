@@ -45,8 +45,8 @@ pub fn render_worksheet_latex(
 
     let mode_label = match mode {
         ExportMode::Student => "Student Worksheet",
-        ExportMode::AnswerKeyInline => "Answer Key (Inline)",
-        ExportMode::AnswerKeyAppendix => "Answer Key",
+        ExportMode::AnswerKeyInline => "Educator PDF (Inline Answers)",
+        ExportMode::AnswerKeyAppendix => "Answers PDF",
     };
 
     let mut meta_parts = Vec::new();
@@ -146,12 +146,15 @@ pub fn render_worksheet_latex(
         show_student_header => doc.metadata.show_student_header,
         is_student_mode => is_student_mode,
         enable_forms => enable_forms,
-        instructions => doc
-            .metadata
-            .instructions
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .map(escape_latex_math_aware),
+        instructions => if mode == ExportMode::AnswerKeyAppendix {
+            None
+        } else {
+            doc.metadata
+                .instructions
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .map(escape_latex_math_aware)
+        },
         body_latex => body_latex,
         appendix_latex => if appendix_latex.is_empty() { None } else { Some(appendix_latex) },
     })?;
