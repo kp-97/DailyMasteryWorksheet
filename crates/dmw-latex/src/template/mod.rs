@@ -1,3 +1,4 @@
+mod answers;
 mod blocks;
 
 use dmw_core::schema::{Alignment, ExportMode, PaperSize, StudentHeaderField, WorksheetDocument};

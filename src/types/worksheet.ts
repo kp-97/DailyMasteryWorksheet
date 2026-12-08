@@ -49,6 +49,8 @@ export interface LayoutConfig {
   print_grayscale_safe: boolean;
   page_number_alignment?: Alignment;
   student_header_fields?: StudentHeaderField[];
+  answer_parts_new_line_educator?: boolean;
+  answer_parts_new_line_answers?: boolean;
 }
 
 export interface SectionBlock {
