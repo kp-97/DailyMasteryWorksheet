@@ -1,0 +1,207 @@
+use dmw_core::schema::{
+    Alignment, AnswerBlock, Block, DefinitionBlock, DiagramBlock, DiagramKind, Difficulty,
+    ExplanationBlock, ExportMode, QuestionBlock, WorksheetDocument, WorksheetMetadata,
+    WorkspaceConfig, WorkspaceKind,
+};
+use dmw_latex::template::render_worksheet_latex;
+
+fn sample_doc() -> WorksheetDocument {
+    WorksheetDocument::new(
+        WorksheetMetadata {
+            title: "Derivatives Mastery".to_string(),
+            subtitle: Some("Calculus I".to_string()),
+            subject: "Mathematics".to_string(),
+            tags: vec!["calculus".to_string()],
+            author: None,
+            date: Some("2026-12-07".to_string()),
+            show_student_header: true,
+            duration: Some("20 min".to_string()),
+            instructions: Some("Show all steps.".to_string()),
+            header_left: None,
+            header_center: None,
+            header_right: None,
+            footer_left: None,
+            footer_center: None,
+            footer_right: None,
+        },
+        None,
+        vec![
+            Block::Definition(DefinitionBlock {
+                id: "def_1".to_string(),
+                term: "Power Rule".to_string(),
+                statement: "For any real $n$, $\\frac{d}{dx} x^n = n x^{n-1}$.".to_string(),
+                intuition: Some("Bring down the exponent and subtract 1.".to_string()),
+                notation: vec![],
+                page_break_before: false,
+            }),
+            Block::Question(QuestionBlock {
+                id: "q_1".to_string(),
+                prompt: "Differentiate $f(x) = 3x^4 - 5x$.".to_string(),
+                parts: vec![],
+                difficulty: Some(Difficulty::Standard),
+                points: Some(3),
+                workspace: Some(WorkspaceConfig {
+                    kind: WorkspaceKind::Blank,
+                    height_mm: Some(30),
+                    lines: None,
+                }),
+                fillable: true,
+                page_break_before: false,
+            }),
+            Block::Answer(AnswerBlock {
+                id: "a_1".to_string(),
+                question_id: Some("q_1".to_string()),
+                final_answer: "$f'(x) = 12x^3 - 5$".to_string(),
+                steps: vec!["Apply the power rule to each term.".to_string()],
+                notes: None,
+                page_break_before: false,
+            }),
+        ],
+    )
+}
+
+#[test]
+fn student_mode_emits_fillable_acroform_and_hides_answers() {
+    let tex = render_worksheet_latex(&sample_doc(), ExportMode::Student, None).unwrap();
+    assert!(tex.contains("\\begin{Form}"));
+    assert!(tex.contains("name=student_name"));
+    assert!(tex.contains("name=q_1_work"));
+    assert!(tex.contains("borderwidth=0"));
+    assert!(!tex.contains("12x^3 - 5"));
+    assert!(tex.contains("% @dmw:block_start id=q_1 type=question"));
+}
+
+#[test]
+fn answer_key_modes_omit_forms_and_include_solutions() {
+    let inline = render_worksheet_latex(&sample_doc(), ExportMode::AnswerKeyInline, None).unwrap();
+    assert!(!inline.contains("\\begin{Form}"));
+    assert!(inline.contains("12x^3 - 5"));
+
+    let appendix =
+        render_worksheet_latex(&sample_doc(), ExportMode::AnswerKeyAppendix, None).unwrap();
+    assert!(!appendix.contains("\\begin{Form}"));
+    assert!(appendix.contains("\\section*{Answer Key}"));
+    assert!(appendix.contains("12x^3 - 5"));
+}
+
+#[test]
+fn default_header_and_footer_render_expected_fallbacks() {
+    let tex = render_worksheet_latex(&sample_doc(), ExportMode::Student, None).unwrap();
+    assert!(tex.contains(r"\lhead{\small\color{dmwMuted}Derivatives Mastery}"));
+    assert!(tex.contains(r"\chead{\small\color{dmwMuted}}"));
+    assert!(tex.contains(r"\rhead{\small\color{dmwMuted}Student Worksheet}"));
+    assert!(tex.contains(r"\lfoot{\small\color{dmwMuted}Mathematics}"));
+    assert!(tex.contains(r"\cfoot{\small\color{dmwMuted}}"));
+    assert!(tex.contains(r"\rfoot{\small\color{dmwMuted}Page \thepage\ of \pageref{LastPage}}"));
+}
+
+#[test]
+fn custom_header_and_footer_override_defaults_and_escape_latex() {
+    let mut doc = sample_doc();
+    doc.metadata.header_left = Some("AP Calc A&B — Unit 2".to_string());
+    doc.metadata.header_center = Some("Term 1 · Week 4".to_string());
+    doc.metadata.header_right = Some("100% Mastery $f'(x)$".to_string());
+    doc.metadata.footer_left = Some("Dept_Math #1".to_string());
+    doc.metadata.footer_center = Some("Confidential & Draft".to_string());
+    doc.metadata.footer_right = Some("Section 3 & 4".to_string());
+
+    let tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(tex.contains(r"\lhead{\small\color{dmwMuted}AP Calc A\&B — Unit 2}"));
+    assert!(tex.contains(r"\chead{\small\color{dmwMuted}Term 1 · Week 4}"));
+    assert!(tex.contains(r"\rhead{\small\color{dmwMuted}100\% Mastery $f'(x)$}"));
+    assert!(tex.contains(r"\lfoot{\small\color{dmwMuted}Dept\_Math \#1}"));
+    assert!(tex.contains(r"\cfoot{\small\color{dmwMuted}Confidential \& Draft}"));
+    assert!(tex.contains(r"\rfoot{\small\color{dmwMuted}Section 3 \& 4}"));
+    assert!(!tex.contains(r"Page \thepage\ of \pageref{LastPage}"));
+}
+
+#[test]
+fn blank_worksheet_omits_empty_title_and_header_block() {
+    let doc = WorksheetDocument::new(
+        WorksheetMetadata {
+            title: String::new(),
+            subtitle: None,
+            subject: String::new(),
+            tags: vec![],
+            author: None,
+            date: None,
+            show_student_header: true,
+            duration: None,
+            instructions: None,
+            header_left: None,
+            header_center: None,
+            header_right: None,
+            footer_left: None,
+            footer_center: None,
+            footer_right: None,
+        },
+        None,
+        vec![],
+    );
+
+    let tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(!tex.contains(r"\Large\bfseries"));
+    assert!(!tex.contains(r"\begin{flushleft}"));
+    assert!(tex.contains(r"\begin{document}"));
+    assert!(tex.contains(r"\end{document}"));
+}
+
+#[test]
+fn page_break_before_emits_clearpage_for_non_section_blocks() {
+    let mut doc = sample_doc();
+    // Enable page_break_before on Definition, Question, and Answer
+    if let Block::Definition(ref mut d) = doc.blocks[0] {
+        d.page_break_before = true;
+    }
+    if let Block::Question(ref mut q) = doc.blocks[1] {
+        q.page_break_before = true;
+    }
+    if let Block::Answer(ref mut a) = doc.blocks[2] {
+        a.page_break_before = true;
+    }
+    doc.blocks.push(Block::Explanation(ExplanationBlock {
+        id: "exp_1".to_string(),
+        title: "Worked Example".to_string(),
+        body: "Step through it.".to_string(),
+        steps: vec![],
+        callout: None,
+        page_break_before: true,
+    }));
+    doc.blocks.push(Block::Diagram(DiagramBlock {
+        id: "diag_1".to_string(),
+        kind: DiagramKind::Tikz,
+        source: "\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}".to_string(),
+        caption: None,
+        alt_text: None,
+        width_fraction: 0.5,
+        alignment: Alignment::Center,
+        page_break_before: true,
+    }));
+
+    // Student mode: Definition, Question, Explanation, Diagram emit \clearpage;
+    // Answer is hidden so its block_start and \clearpage are omitted.
+    let student_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(student_tex.contains("% @dmw:block_start id=def_1 type=definition\n\\clearpage\n"));
+    assert!(student_tex.contains("% @dmw:block_start id=q_1 type=question\n\\clearpage\n"));
+    assert!(student_tex.contains("% @dmw:block_start id=exp_1 type=explanation\n\\clearpage\n"));
+    assert!(student_tex.contains("% @dmw:block_start id=diag_1 type=diagram\n\\clearpage\n"));
+    assert!(!student_tex.contains("% @dmw:block_start id=a_1 type=answer"));
+
+    // AnswerKeyInline mode: Answer block also emits \clearpage
+    let inline_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+    assert!(inline_tex.contains("% @dmw:block_start id=a_1 type=answer\n\\clearpage\n"));
+
+    // AnswerKeyAppendix mode: Answer block emits \clearpage inside appendix
+    let appendix_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyAppendix, None).unwrap();
+    assert!(appendix_tex.contains("% @dmw:block_start id=a_1 type=answer\n\\clearpage\n"));
+}
+
+#[test]
+fn page_break_before_omits_clearpage_when_false() {
+    let doc = sample_doc();
+    let student_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(!student_tex.contains("\\clearpage"));
+
+    let inline_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+    assert!(!inline_tex.contains("\\clearpage"));
+}

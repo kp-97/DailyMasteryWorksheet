@@ -1,0 +1,370 @@
+use std::collections::HashMap;
+
+use dmw_core::schema::{
+    Alignment, AnswerBlock, Block, CalloutKind, DiagramKind, Difficulty, ExportMode,
+    WorksheetDocument, WorkspaceConfig, WorkspaceKind,
+};
+
+use crate::escape::{escape_latex_math_aware, sanitize_field_name};
+
+pub(super) fn render_blocks(
+    doc: &WorksheetDocument,
+    mode: ExportMode,
+    is_student_mode: bool,
+    enable_forms: bool,
+) -> (String, String) {
+    // Map question_id -> question number (1-based) and linked AnswerBlocks
+    let mut question_numbers: HashMap<&str, usize> = HashMap::new();
+    let mut q_counter = 0usize;
+    for b in &doc.blocks {
+        if let Block::Question(q) = b {
+            q_counter += 1;
+            question_numbers.insert(q.id.as_str(), q_counter);
+        }
+    }
+
+    let mut answers_by_qid: HashMap<&str, Vec<&AnswerBlock>> = HashMap::new();
+    let mut standalone_answers: Vec<&AnswerBlock> = Vec::new();
+    for b in &doc.blocks {
+        if let Block::Answer(a) = b {
+            if let Some(qid) = &a.question_id {
+                answers_by_qid.entry(qid.as_str()).or_default().push(a);
+            } else {
+                standalone_answers.push(a);
+            }
+        }
+    }
+
+    let mut body_latex = String::new();
+    let mut appendix_latex = String::new();
+
+    for block in &doc.blocks {
+        match block {
+            Block::Section(s) => {
+                body_latex.push_str(&format!("\n% @dmw:block_start id={} type=section\n", s.id));
+                if s.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
+                body_latex.push_str("\\needspace{4\\baselineskip}\n");
+                body_latex.push_str(&format!(
+                    "\\section*{{{}}}\n",
+                    escape_latex_math_aware(&s.title)
+                ));
+                if let Some(desc) = &s.description {
+                    if !desc.trim().is_empty() {
+                        body_latex.push_str(&format!(
+                            "{{\\small\\color{{dmwMuted}}{}}}\\\\\n",
+                            escape_latex_math_aware(desc)
+                        ));
+                    }
+                }
+                body_latex.push_str(&format!("% @dmw:block_end id={}\n", s.id));
+            }
+            Block::Definition(d) => {
+                body_latex.push_str(&format!(
+                    "\n% @dmw:block_start id={} type=definition\n",
+                    d.id
+                ));
+                if d.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
+                body_latex.push_str(&format!(
+                    "\\begin{{dmwdefbox}}{{Definition: {}}}\n",
+                    escape_latex_math_aware(&d.term)
+                ));
+                body_latex.push_str(&escape_latex_math_aware(&d.statement));
+                body_latex.push('\n');
+                if let Some(int) = &d.intuition {
+                    if !int.trim().is_empty() {
+                        body_latex.push_str(&format!(
+                            "\n\\vspace{{4pt}}{{\\small\\color{{dmwMuted}}\\textbf{{Intuition:}} {}}}\n",
+                            escape_latex_math_aware(int)
+                        ));
+                    }
+                }
+                if !d.notation.is_empty() {
+                    body_latex.push_str(
+                        "\n\\vspace{4pt}\\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=2pt]\n",
+                    );
+                    for item in &d.notation {
+                        body_latex.push_str(&format!(
+                            "  \\item {}: {}\n",
+                            escape_latex_math_aware(&item.symbol),
+                            escape_latex_math_aware(&item.meaning)
+                        ));
+                    }
+                    body_latex.push_str("\\end{itemize}\n");
+                }
+                body_latex.push_str("\\end{dmwdefbox}\n");
+                body_latex.push_str(&format!("% @dmw:block_end id={}\n", d.id));
+            }
+            Block::Explanation(e) => {
+                body_latex.push_str(&format!(
+                    "\n% @dmw:block_start id={} type=explanation\n",
+                    e.id
+                ));
+                if e.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
+                body_latex.push_str("\\needspace{4\\baselineskip}\n");
+                body_latex.push_str(&format!(
+                    "\\subsection*{{{}}}\n",
+                    escape_latex_math_aware(&e.title)
+                ));
+                body_latex.push_str(&escape_latex_math_aware(&e.body));
+                body_latex.push('\n');
+                if !e.steps.is_empty() {
+                    body_latex
+                        .push_str("\\begin{enumerate}[leftmargin=1.8em,itemsep=3pt,topsep=4pt]\n");
+                    for step in &e.steps {
+                        body_latex
+                            .push_str(&format!("  \\item {}\n", escape_latex_math_aware(step)));
+                    }
+                    body_latex.push_str("\\end{enumerate}\n");
+                }
+                if let Some(c) = &e.callout {
+                    let label = match c.kind {
+                        CalloutKind::Tip => "Key Takeaway",
+                        CalloutKind::Pitfall => "Common Pitfall",
+                    };
+                    body_latex.push_str(&format!(
+                        "\\begin{{dmwcalloutbox}}{{{}}}\n{}\n\\end{{dmwcalloutbox}}\n",
+                        label,
+                        escape_latex_math_aware(&c.text)
+                    ));
+                }
+                body_latex.push_str(&format!("% @dmw:block_end id={}\n", e.id));
+            }
+            Block::Question(q) => {
+                let qnum = question_numbers.get(q.id.as_str()).copied().unwrap_or(1);
+                let field_prefix = sanitize_field_name(&q.id);
+                let use_form = enable_forms && q.fillable;
+
+                body_latex.push_str(&format!("\n% @dmw:block_start id={} type=question\n", q.id));
+                if q.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
+                body_latex.push_str("\\needspace{5\\baselineskip}\n");
+                body_latex.push_str("\\vspace{6pt}\n\\noindent");
+
+                let mut badges = Vec::new();
+                if let Some(diff) = q.difficulty {
+                    let dlabel = match diff {
+                        Difficulty::Foundational => "Foundational",
+                        Difficulty::Standard => "Standard",
+                        Difficulty::Challenge => "Challenge",
+                    };
+                    badges.push(dlabel.to_string());
+                }
+                if let Some(pts) = q.points {
+                    badges.push(format!("{pts} pts"));
+                }
+                let badge_tex = if badges.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " \\hfill{{\\footnotesize\\color{{dmwMuted}}[{}]}}",
+                        badges.join(" $\\cdot$ ")
+                    )
+                };
+
+                body_latex.push_str(&format!(
+                    "\\textbf{{{qnum}.}} {}{}\n",
+                    escape_latex_math_aware(&q.prompt),
+                    badge_tex
+                ));
+
+                if !q.parts.is_empty() {
+                    body_latex.push_str(
+                        "\\begin{enumerate}[label=(\\alph*),leftmargin=2em,itemsep=6pt,topsep=4pt]\n",
+                    );
+                    for (idx, part) in q.parts.iter().enumerate() {
+                        body_latex.push_str(&format!(
+                            "  \\item {}\n",
+                            escape_latex_math_aware(&part.prompt)
+                        ));
+                        if is_student_mode {
+                            if let Some(ws) = &part.workspace {
+                                let part_field = format!("{field_prefix}_p{idx}");
+                                body_latex.push_str(&render_workspace(ws, &part_field, use_form));
+                            }
+                        }
+                    }
+                    body_latex.push_str("\\end{enumerate}\n");
+                } else if is_student_mode {
+                    let default_ws = WorkspaceConfig::default();
+                    let ws = q.workspace.as_ref().unwrap_or(&default_ws);
+                    body_latex.push_str(&render_workspace(
+                        ws,
+                        &format!("{field_prefix}_work"),
+                        use_form,
+                    ));
+                }
+
+                body_latex.push_str(&format!("% @dmw:block_end id={}\n", q.id));
+
+                // Render linked answers inline when in AnswerKeyInline mode
+                if mode == ExportMode::AnswerKeyInline {
+                    if let Some(ans_list) = answers_by_qid.get(q.id.as_str()) {
+                        for ans in ans_list {
+                            body_latex.push_str(&render_answer_block(ans, Some(qnum)));
+                        }
+                    }
+                }
+            }
+            Block::Answer(a) => match mode {
+                ExportMode::Student => {
+                    // Omitted in Student Mode
+                }
+                ExportMode::AnswerKeyInline => {
+                    // Linked answers are already rendered under their QuestionBlock;
+                    // render unlinked answers in-place.
+                    if a.question_id.is_none() {
+                        body_latex.push_str(&render_answer_block(a, None));
+                    }
+                }
+                ExportMode::AnswerKeyAppendix => {
+                    let qnum = a
+                        .question_id
+                        .as_deref()
+                        .and_then(|qid| question_numbers.get(qid).copied());
+                    appendix_latex.push_str(&render_answer_block(a, qnum));
+                }
+            },
+            Block::Diagram(dg) => {
+                body_latex.push_str(&format!("\n% @dmw:block_start id={} type=diagram\n", dg.id));
+                if dg.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
+                let align_begin = match dg.alignment {
+                    Alignment::Center => "\\begin{center}",
+                    Alignment::Left => "\\begin{flushleft}",
+                    Alignment::Right => "\\begin{flushright}",
+                };
+                let align_end = match dg.alignment {
+                    Alignment::Center => "\\end{center}",
+                    Alignment::Left => "\\end{flushleft}",
+                    Alignment::Right => "\\end{flushright}",
+                };
+                body_latex.push_str(align_begin);
+                body_latex.push('\n');
+                match dg.kind {
+                    DiagramKind::Tikz => {
+                        body_latex.push_str(&dg.source);
+                        body_latex.push('\n');
+                    }
+                    DiagramKind::Image | DiagramKind::Svg => {
+                        body_latex.push_str(&format!(
+                            "\\includegraphics[width={:.2}\\linewidth]{{{}}}\n",
+                            dg.width_fraction, dg.source
+                        ));
+                    }
+                }
+                if let Some(cap) = &dg.caption {
+                    if !cap.trim().is_empty() {
+                        body_latex.push_str(&format!(
+                            "\\\\[3pt]{{\\small\\color{{dmwMuted}}\\textit{{{}}}}}\n",
+                            escape_latex_math_aware(cap)
+                        ));
+                    }
+                }
+                body_latex.push_str(align_end);
+                body_latex.push('\n');
+                body_latex.push_str(&format!("% @dmw:block_end id={}\n", dg.id));
+            }
+        }
+    }
+
+    // Keep unused warning quiet if standalone_answers wasn't needed separately
+    let _ = standalone_answers;
+
+    (body_latex, appendix_latex)
+}
+
+fn render_workspace(ws: &WorkspaceConfig, field_name: &str, enable_forms: bool) -> String {
+    let height_mm = ws.height_mm.unwrap_or(32).clamp(10, 140);
+    match ws.kind {
+        WorkspaceKind::None => "\n\\vspace{4pt}\n".to_string(),
+        WorkspaceKind::ShortAnswer => {
+            if enable_forms {
+                format!(
+                    "\n\\vspace{{4pt}}\\noindent{{\\small\\color{{dmwMuted}}Answer:}} \\underline{{\\TextField[name={field_name},width=0.68\\linewidth,height=0.55cm,borderwidth=0,charsize=10pt]{{}}}}\n\\vspace{{4pt}}\n"
+                )
+            } else {
+                "\n\\vspace{4pt}\\noindent{\\small\\color{dmwMuted}Answer:} \\rule{0.68\\linewidth}{0.5pt}\n\\vspace{4pt}\n".to_string()
+            }
+        }
+        WorkspaceKind::Blank => {
+            if enable_forms {
+                format!(
+                    "\n\\vspace{{4pt}}\n\\begin{{tcolorbox}}[colback=white,colframe=dmwRule,boxrule=0.4pt,arc=2pt,left=4pt,right=4pt,top=3pt,bottom=3pt]\n\\TextField[name={field_name},multiline=true,width=\\linewidth,height={height_mm}mm,borderwidth=0,charsize=10pt]{{}}\n\\end{{tcolorbox}}\n"
+                )
+            } else {
+                format!(
+                    "\n\\vspace{{4pt}}\n\\begin{{tcolorbox}}[colback=white,colframe=dmwRule,boxrule=0.4pt,arc=2pt,height={height_mm}mm]\n\\end{{tcolorbox}}\n"
+                )
+            }
+        }
+        WorkspaceKind::Lined => {
+            let line_count = ws
+                .lines
+                .unwrap_or_else(|| ((height_mm / 8).clamp(2, 16)) as u8);
+            let total_mm = (line_count as u16) * 8;
+            if enable_forms {
+                format!(
+                    "\n\\vspace{{4pt}}\n\\noindent\\begin{{tikzpicture}}[baseline=(box.north)]\n  \\draw[dmwRule,line width=0.35pt] \\foreach \\i in {{1,...,{line_count}}} {{ (0,-\\i*0.8cm) -- (\\linewidth,-\\i*0.8cm) }};\n  \\node[anchor=north west,inner sep=0pt] (box) at (0,0) {{\\TextField[name={field_name},multiline=true,width=\\linewidth,height={total_mm}mm,borderwidth=0,charsize=10pt]{{}}}};\n\\end{{tikzpicture}}\n\\vspace{{4pt}}\n"
+                )
+            } else {
+                format!(
+                    "\n\\vspace{{4pt}}\n\\noindent\\begin{{tikzpicture}}\n  \\draw[dmwRule,line width=0.35pt] \\foreach \\i in {{1,...,{line_count}}} {{ (0,-\\i*0.8cm) -- (\\linewidth,-\\i*0.8cm) }};\n\\end{{tikzpicture}}\n\\vspace{{4pt}}\n"
+                )
+            }
+        }
+        WorkspaceKind::Grid => {
+            let mut s = format!(
+                "\n\\vspace{{4pt}}\n\\noindent\\begin{{tikzpicture}}\n  \\draw[step=5mm,dmwRule,very thin] (0,0) grid (\\linewidth,{height_mm}mm);\n  \\draw[dmwRule,line width=0.5pt] (0,0) rectangle (\\linewidth,{height_mm}mm);\n\\end{{tikzpicture}}\n"
+            );
+            if enable_forms {
+                s.push_str(&format!(
+                    "\\vspace{{2pt}}\\noindent{{\\small\\color{{dmwMuted}}Final Answer:}} \\underline{{\\TextField[name={field_name}_ans,width=0.62\\linewidth,height=0.52cm,borderwidth=0,charsize=10pt]{{}}}}\n"
+                ));
+            }
+            s.push_str("\\vspace{4pt}\n");
+            s
+        }
+    }
+}
+
+fn render_answer_block(a: &AnswerBlock, qnum: Option<usize>) -> String {
+    let heading = match qnum {
+        Some(n) => format!("Solution {n}"),
+        None => "Solution".to_string(),
+    };
+    let mut out = format!("\n% @dmw:block_start id={} type=answer\n", a.id);
+    if a.page_break_before {
+        out.push_str("\\clearpage\n");
+    }
+    out.push_str(&format!("\\begin{{dmwanswerbox}}{{{heading}}}\n"));
+    out.push_str(&format!(
+        "\\textbf{{Final Answer:}} {}\n",
+        escape_latex_math_aware(&a.final_answer)
+    ));
+    if !a.steps.is_empty() {
+        out.push_str("\\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=4pt]\n");
+        for step in &a.steps {
+            out.push_str(&format!("  \\item {}\n", escape_latex_math_aware(step)));
+        }
+        out.push_str("\\end{enumerate}\n");
+    }
+    if let Some(notes) = &a.notes {
+        if !notes.trim().is_empty() {
+            out.push_str(&format!(
+                "\\vspace{{2pt}}{{\\small\\color{{dmwMuted}}\\textit{{Note: {}}}}}\n",
+                escape_latex_math_aware(notes)
+            ));
+        }
+    }
+    out.push_str("\\end{dmwanswerbox}\n");
+    out.push_str(&format!("% @dmw:block_end id={}\n", a.id));
+    out
+}

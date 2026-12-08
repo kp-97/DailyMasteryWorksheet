@@ -1,0 +1,156 @@
+\documentclass[{{ font_size_pt }}pt,{{ paper_opt }}]{article}
+
+\usepackage[margin={{ margin_mm }}mm,includeheadfoot]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{needspace}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+% Print-appropriate, grayscale-safe palette
+\definecolor{dmwInk}{HTML}{1E293B}
+\definecolor{dmwMuted}{HTML}{475569}
+\definecolor{dmwRule}{HTML}{CBD5E1}
+\definecolor{dmwLightBg}{HTML}{F8FAFC}
+\definecolor{dmwAccent}{HTML}{ {{ accent_hex }} }
+\definecolor{dmwAnswerBg}{HTML}{F1F5F9}
+\definecolor{dmwAnswerBorder}{HTML}{334155}
+
+\color{dmwInk}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\lhead{\small\color{dmwMuted}{{ header_left }}}
+\chead{\small\color{dmwMuted}{{ header_center }}}
+\rhead{\small\color{dmwMuted}{{ header_right }}}
+\lfoot{\small\color{dmwMuted}{{ footer_left }}}
+\cfoot{\small\color{dmwMuted}{{ footer_center }}}
+\rfoot{\small\color{dmwMuted}{{ footer_right }}}
+
+{% raw %}
+\newtcolorbox{dmwdefbox}[1]{
+  enhanced,
+  breakable,
+  colback=dmwLightBg,
+  colframe=dmwRule,
+  borderline west={2.5pt}{0pt}{dmwAccent},
+  arc=2pt,
+  boxrule=0.4pt,
+  left=8pt,right=8pt,top=6pt,bottom=6pt,
+  title={\textbf{#1}},
+  coltitle=dmwInk,
+  attach title to upper={\par\vspace{3pt}},
+  fonttitle=\bfseries
+}
+
+\newtcolorbox{dmwanswerbox}[1]{
+  enhanced,
+  breakable,
+  colback=dmwAnswerBg,
+  colframe=dmwRule,
+  borderline west={2pt}{0pt}{dmwAnswerBorder},
+  arc=2pt,
+  boxrule=0.4pt,
+  left=8pt,right=8pt,top=5pt,bottom=5pt,
+  title={\textbf{#1}},
+  coltitle=dmwInk,
+  attach title to upper={\par\vspace{2pt}},
+  fonttitle=\small\bfseries
+}
+
+\newtcolorbox{dmwcalloutbox}[1]{
+  enhanced,
+  breakable,
+  colback=white,
+  colframe=dmwRule,
+  borderline west={2pt}{0pt}{dmwMuted},
+  arc=2pt,
+  boxrule=0.4pt,
+  left=8pt,right=8pt,top=4pt,bottom=4pt,
+  title={\small\textbf{#1}},
+  coltitle=dmwMuted,
+  attach title to upper={\par\vspace{2pt}}
+}
+{% endraw %}
+
+\begin{document}
+{% if enable_forms %}
+\begin{Form}
+{% endif %}
+
+{% if has_header_block %}
+% --- Worksheet Header ---
+\begin{flushleft}
+{% if title %}
+{\Large\bfseries {{ title }}}\\[2pt]
+{% endif %}
+{% if subtitle %}
+{\normalsize\color{dmwMuted}{{ subtitle }}}\\[2pt]
+{% endif %}
+{% if meta_line %}
+{\small\color{dmwMuted}{{ meta_line }}}\\
+{% endif %}
+\end{flushleft}
+{% endif %}
+
+{% if show_student_header and is_student_mode %}
+\vspace{4pt}
+\noindent
+\begin{tabular}{@{}l@{\hspace{6pt}}l@{\hspace{16pt}}l@{\hspace{6pt}}l@{\hspace{16pt}}l@{\hspace{6pt}}l@{}}
+\textbf{Name:} &
+{% if enable_forms %}
+\underline{\TextField[name=student_name,width=5.4cm,height=0.48cm,borderwidth=0,charsize=10pt]{}}
+{% else %}
+\rule{5.4cm}{0.5pt}
+{% endif %}
+&
+\textbf{Date:} &
+{% if enable_forms %}
+\underline{\TextField[name=student_date,width=2.8cm,height=0.48cm,borderwidth=0,charsize=10pt]{}}
+{% else %}
+\rule{2.8cm}{0.5pt}
+{% endif %}
+&
+\textbf{Class:} &
+{% if enable_forms %}
+\underline{\TextField[name=student_class,width=2.6cm,height=0.48cm,borderwidth=0,charsize=10pt]{}}
+{% else %}
+\rule{2.6cm}{0.5pt}
+{% endif %}
+\end{tabular}
+\vspace{4pt}
+{% endif %}
+
+\noindent\textcolor{dmwRule}{\rule{\linewidth}{0.6pt}}
+
+{% if instructions %}
+\vspace{4pt}
+{\small\textit{\color{dmwMuted}{{ instructions }}}}
+\vspace{6pt}
+{% endif %}
+
+{{ body_latex }}
+
+{% if appendix_latex %}
+\clearpage
+\section*{Answer Key}
+\noindent\textcolor{dmwRule}{\rule{\linewidth}{0.5pt}}
+\vspace{4pt}
+{{ appendix_latex }}
+{% endif %}
+
+{% if enable_forms %}
+\end{Form}
+{% endif %}
+\end{document}

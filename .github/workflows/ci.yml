@@ -148,24 +148,64 @@ jobs:
         if: steps.check_pkg.outputs.exists == 'true'
         run: npm run build
 
+  line-limit:
+    name: Source File Line Limit (<= 500)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enforce 500-line ceiling on source files
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          from pathlib import Path
+
+          MAX_LINES = 500
+          EXTS = {".rs", ".ts", ".tsx", ".js", ".mjs", ".css"}
+          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          offenders = []
+          for f in files:
+              p = Path(f)
+              if p.suffix in EXTS and p.is_file():
+                  lines = len(p.read_text(encoding="utf-8", errors="replace").splitlines())
+                  if lines > MAX_LINES:
+                      offenders.append((lines, f))
+
+          if offenders:
+              print(f"::error::Found {len(offenders)} source file(s) exceeding {MAX_LINES} lines:")
+              for count, path in sorted(offenders, reverse=True):
+                  print(f"  {count:4d}  {path}")
+              sys.exit(1)
+
+          print(f"All tracked source files are <= {MAX_LINES} lines.")
+          PY
+
   ci-gate:
     name: CI Gate
-    needs: [changes, backend-ci, frontend-ci]
+    needs: [changes, line-limit, backend-ci, frontend-ci]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate CI Gate
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
+          LINE_LIMIT_RESULT: ${{ needs.line-limit.result }}
           BACKEND_RESULT: ${{ needs.backend-ci.result }}
           FRONTEND_RESULT: ${{ needs.frontend-ci.result }}
         run: |
           echo "changes:     ${CHANGES_RESULT}"
+          echo "line-limit:  ${LINE_LIMIT_RESULT}"
           echo "backend-ci:  ${BACKEND_RESULT}"
           echo "frontend-ci: ${FRONTEND_RESULT}"
 
           if [ "${CHANGES_RESULT}" != "success" ]; then
             echo "::error::Path detection job did not succeed (${CHANGES_RESULT})."
+            exit 1
+          fi
+
+          if [ "${LINE_LIMIT_RESULT}" != "success" ]; then
+            echo "::error::Source file line limit check failed (${LINE_LIMIT_RESULT})."
             exit 1
           fi
 
