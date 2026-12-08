@@ -263,15 +263,21 @@ fn resolve_mcp_binary_path() -> PathBuf {
         "dmw-mcp"
     };
 
+    let profiles: [&str; 2] = if cfg!(debug_assertions) {
+        ["debug", "release"]
+    } else {
+        ["release", "debug"]
+    };
+
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
             let sibling = exe_dir.join(bin_name);
             if sibling.is_file() {
                 return sibling;
             }
-            // Check workspace target/{release,debug} by walking ancestors from exe_dir
+            // Check workspace target/{debug,release} by walking ancestors from exe_dir
             for ancestor in exe_dir.ancestors() {
-                for profile in ["release", "debug"] {
+                for profile in profiles {
                     let candidate = ancestor.join("target").join(profile).join(bin_name);
                     if candidate.is_file() {
                         return candidate;
@@ -283,7 +289,7 @@ fn resolve_mcp_binary_path() -> PathBuf {
 
     if let Ok(cwd) = std::env::current_dir() {
         for ancestor in cwd.ancestors() {
-            for profile in ["release", "debug"] {
+            for profile in profiles {
                 let candidate = ancestor.join("target").join(profile).join(bin_name);
                 if candidate.is_file() {
                     return candidate;
