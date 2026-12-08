@@ -636,3 +636,58 @@ export async function exportZipBundleCmd(params: {
   }
   return params.destinationPath;
 }
+
+export async function exportDmwJsonCmd(
+  doc: WorksheetDocument,
+  destinationPath: string
+): Promise<string> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<string>("export_dmw_json_cmd", {
+      doc,
+      destinationPath,
+    });
+  }
+  if (typeof document !== "undefined" && typeof URL !== "undefined") {
+    const json = JSON.stringify(doc, null, 2);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = destinationPath;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  return destinationPath;
+}
+
+export async function importDmwJsonCmd(
+  sourcePath: string
+): Promise<WorksheetDocument> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<WorksheetDocument>("import_dmw_json_cmd", {
+      sourcePath,
+    });
+  }
+  let parsed: WorksheetDocument;
+  try {
+    parsed = JSON.parse(sourcePath) as WorksheetDocument;
+  } catch {
+    throw new Error(
+      "Invalid .dmw.json content. Provide a valid portable worksheet JSON file."
+    );
+  }
+  if (!parsed || typeof parsed !== "object" || !parsed.metadata || !Array.isArray(parsed.blocks)) {
+    throw new Error("Invalid .dmw.json file: missing required worksheet fields.");
+  }
+  const ts = nowIso();
+  const idExists = !parsed.id || mockStore.some((w) => w.id === parsed.id);
+  const imported: WorksheetDocument = {
+    ...structuredClone(parsed),
+    id: idExists ? `ws_${Math.random().toString(36).slice(2, 10)}` : parsed.id,
+    revision: idExists ? 1 : parsed.revision ?? 1,
+    created_at: idExists ? ts : parsed.created_at ?? ts,
+    updated_at: idExists ? ts : parsed.updated_at ?? ts,
+  };
+  mockStore = [imported, ...mockStore];
+  return structuredClone(imported);
+}

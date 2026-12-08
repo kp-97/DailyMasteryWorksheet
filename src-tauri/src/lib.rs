@@ -820,6 +820,65 @@ async fn export_zip_bundle_cmd(
     Ok(destination_path)
 }
 
+pub fn parse_and_prepare_imported_doc<F>(
+    raw_json: &str,
+    id_exists: F,
+) -> Result<WorksheetDocument, String>
+where
+    F: FnOnce(&str) -> bool,
+{
+    let mut doc: WorksheetDocument =
+        serde_json::from_str(raw_json).map_err(|e| format!("Invalid .dmw.json file: {e}"))?;
+
+    let diags = validate_worksheet(&doc);
+    if has_errors(&diags) {
+        let summary = diags
+            .iter()
+            .filter(|d| d.severity == DiagnosticSeverity::Error)
+            .map(|d| d.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(format!("Imported worksheet failed validation: {summary}"));
+    }
+
+    if doc.id.trim().is_empty() || id_exists(&doc.id) {
+        let now = chrono::Utc::now();
+        doc.id = format!("ws_{}", uuid::Uuid::new_v4().simple());
+        doc.revision = 1;
+        doc.created_at = now;
+        doc.updated_at = now;
+    }
+
+    Ok(doc)
+}
+
+#[tauri::command]
+fn export_dmw_json_cmd(doc: WorksheetDocument, destination_path: String) -> Result<String, String> {
+    let dest = PathBuf::from(&destination_path);
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create destination directory: {e}"))?;
+        }
+    }
+
+    let json_source = serde_json::to_string_pretty(&doc)
+        .map_err(|e| format!("Failed to serialize worksheet JSON: {e}"))?;
+    std::fs::write(&dest, json_source)
+        .map_err(|e| format!("Failed to write .dmw.json file: {e}"))?;
+
+    Ok(destination_path)
+}
+
+#[tauri::command]
+fn import_dmw_json_cmd(source_path: String) -> Result<WorksheetDocument, String> {
+    let raw_json = std::fs::read_to_string(&source_path)
+        .map_err(|e| format!("Failed to read worksheet file '{source_path}': {e}"))?;
+    let repo = open_repo()?;
+    let doc = parse_and_prepare_imported_doc(&raw_json, |id| repo.get(id).is_ok())?;
+    repo.create(&doc).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -856,6 +915,8 @@ pub fn run() {
             export_worksheet_cmd,
             export_both_pdfs_cmd,
             export_zip_bundle_cmd,
+            export_dmw_json_cmd,
+            import_dmw_json_cmd,
         ])
         .build(tauri::generate_context!())
         .expect("error while building DailyMasteryWorksheet")
@@ -941,5 +1002,49 @@ mod tests {
             .read_to_end(&mut asset_content)
             .expect("read asset");
         assert_eq!(asset_content, b"<svg></svg>");
+    }
+
+    #[test]
+    fn parse_and_prepare_imported_doc_accepts_valid_json() {
+        let doc = sample_doc();
+        let raw = serde_json::to_string_pretty(&doc).expect("serialize sample doc");
+
+        let imported =
+            parse_and_prepare_imported_doc(&raw, |_| false).expect("valid import should succeed");
+        assert_eq!(imported.id, doc.id);
+        assert_eq!(imported.revision, doc.revision);
+        assert_eq!(imported.metadata.title, doc.metadata.title);
+        assert_eq!(imported.blocks.len(), doc.blocks.len());
+    }
+
+    #[test]
+    fn parse_and_prepare_imported_doc_rekeys_on_id_collision() {
+        let mut doc = sample_doc();
+        doc.revision = 7;
+        let original_id = doc.id.clone();
+        let raw = serde_json::to_string_pretty(&doc).expect("serialize sample doc");
+
+        let imported = parse_and_prepare_imported_doc(&raw, |id| id == original_id)
+            .expect("colliding import should re-key");
+        assert_ne!(imported.id, original_id);
+        assert!(imported.id.starts_with("ws_"));
+        assert_eq!(imported.revision, 1);
+        assert_eq!(imported.created_at, imported.updated_at);
+        assert_eq!(imported.metadata.title, doc.metadata.title);
+        assert_eq!(imported.blocks.len(), doc.blocks.len());
+    }
+
+    #[test]
+    fn parse_and_prepare_imported_doc_rejects_invalid_json_and_forbidden_latex() {
+        let invalid_err = parse_and_prepare_imported_doc("{ not valid json", |_| false)
+            .expect_err("invalid json should be rejected");
+        assert!(invalid_err.contains("Invalid .dmw.json file"));
+
+        let mut unsafe_doc = sample_doc();
+        unsafe_doc.metadata.title = r"Unsafe \write18{rm -rf /}".to_string();
+        let unsafe_raw = serde_json::to_string(&unsafe_doc).expect("serialize unsafe doc");
+        let validation_err = parse_and_prepare_imported_doc(&unsafe_raw, |_| false)
+            .expect_err("forbidden latex primitive should be rejected");
+        assert!(validation_err.contains("Imported worksheet failed validation"));
     }
 }
