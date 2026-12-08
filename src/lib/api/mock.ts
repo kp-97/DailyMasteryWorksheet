@@ -38,6 +38,7 @@ function createSeedWorksheet(): WorksheetDocument {
       accent_color: "slate_blue",
       interactive_forms: true,
       print_grayscale_safe: true,
+      page_number_alignment: "right",
     },
     blocks: [
       {

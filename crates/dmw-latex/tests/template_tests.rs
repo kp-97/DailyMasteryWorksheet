@@ -136,6 +136,35 @@ fn default_header_and_footer_render_expected_fallbacks() {
 }
 
 #[test]
+fn footer_page_number_alignment_places_page_numbers_left_center_or_right() {
+    let mut doc = sample_doc();
+
+    doc.layout.page_number_alignment = Alignment::Left;
+    let left_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(
+        left_tex.contains(r"\lfoot{\small\color{dmwMuted}Page \thepage\ of \pageref{LastPage}}")
+    );
+    assert!(left_tex.contains(r"\cfoot{\small\color{dmwMuted}}"));
+    assert!(left_tex.contains(r"\rfoot{\small\color{dmwMuted}Mathematics}"));
+
+    doc.layout.page_number_alignment = Alignment::Center;
+    let center_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(center_tex.contains(r"\lfoot{\small\color{dmwMuted}Mathematics}"));
+    assert!(
+        center_tex.contains(r"\cfoot{\small\color{dmwMuted}Page \thepage\ of \pageref{LastPage}}")
+    );
+    assert!(center_tex.contains(r"\rfoot{\small\color{dmwMuted}}"));
+
+    doc.layout.page_number_alignment = Alignment::Right;
+    let right_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(right_tex.contains(r"\lfoot{\small\color{dmwMuted}Mathematics}"));
+    assert!(right_tex.contains(r"\cfoot{\small\color{dmwMuted}}"));
+    assert!(
+        right_tex.contains(r"\rfoot{\small\color{dmwMuted}Page \thepage\ of \pageref{LastPage}}")
+    );
+}
+
+#[test]
 fn custom_header_and_footer_override_defaults_and_escape_latex() {
     let mut doc = sample_doc();
     doc.metadata.header_left = Some("AP Calc A&B — Unit 2".to_string());
