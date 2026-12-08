@@ -7,6 +7,7 @@ import {
   GraduationCap,
   PenTool,
   RefreshCw,
+  Settings,
   X,
 } from "lucide-react";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -16,6 +17,7 @@ import { PreviewPane } from "./components/PreviewPane";
 import { StudentView } from "./components/StudentView";
 import { ExportModal } from "./components/ExportModal";
 import { McpSetupModal } from "./components/McpSetupModal";
+import { SettingsModal } from "./components/SettingsModal";
 import { getAppInfo } from "./lib/api";
 import { checkForNewRelease, type ReleaseInfo } from "./lib/releases";
 import { useWorksheetStore } from "./store/useWorksheetStore";
@@ -35,6 +37,7 @@ export default function App() {
   const [lastCheckMessage, setLastCheckMessage] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
 
   const init = useWorksheetStore((s) => s.init);
   const pollForExternalUpdates = useWorksheetStore(
@@ -191,6 +194,16 @@ export default function App() {
             </span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            aria-label="LaTeX Engine Settings"
+            title="LaTeX Engine Settings"
+            className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+
           {appMode === "educator" && (
             <button
               type="button"
@@ -235,6 +248,11 @@ export default function App() {
           />
         </>
       )}
+
+      <SettingsModal
+        open={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+      />
     </div>
   );
 }

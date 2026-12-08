@@ -2,6 +2,7 @@ import { filterWorksheetSummaries } from "./libraryFilter";
 import { isTauriRuntime } from "./releases";
 import type {
   AppInfo,
+  AppSettings,
   CompiledPreview,
   EngineStatus,
   ExportBothResult,
@@ -193,16 +194,59 @@ export async function getAppInfo(): Promise<AppInfo> {
   };
 }
 
+let mockSettings: AppSettings = {
+  engine_preference: "auto",
+  custom_engine_path: null,
+};
+
 export async function getEngineStatus(): Promise<EngineStatus> {
   if (isTauriRuntime()) {
     return tauriInvoke<EngineStatus>("get_engine_status");
   }
+  const custom = mockSettings.custom_engine_path?.trim() || null;
   return {
-    available: false,
-    engine_name: null,
-    engine_path: null,
+    available: custom !== null,
+    engine_name: custom
+      ? mockSettings.engine_preference === "auto"
+        ? custom.toLowerCase().includes("xelatex")
+          ? "xelatex"
+          : custom.toLowerCase().includes("lualatex")
+            ? "lualatex"
+            : "tectonic"
+        : mockSettings.engine_preference
+      : null,
+    engine_path: custom,
     cache_warm: false,
+    builds_dir: "~/.daily-mastery-worksheet/builds",
+    tectonic_cache_dir: "~/.daily-mastery-worksheet/tectonic-cache",
   };
+}
+
+export async function getAppSettings(): Promise<AppSettings> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<AppSettings>("get_app_settings");
+  }
+  return structuredClone(mockSettings);
+}
+
+export async function saveAppSettings(
+  settings: AppSettings
+): Promise<EngineStatus> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<EngineStatus>("save_app_settings", { settings });
+  }
+  mockSettings = {
+    engine_preference: settings.engine_preference,
+    custom_engine_path: settings.custom_engine_path?.trim() || null,
+  };
+  return getEngineStatus();
+}
+
+export async function clearBuildCacheCmd(): Promise<number> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<number>("clear_build_cache_cmd");
+  }
+  return 0;
 }
 
 export async function getMcpConfigInfo(): Promise<McpConfigInfo> {

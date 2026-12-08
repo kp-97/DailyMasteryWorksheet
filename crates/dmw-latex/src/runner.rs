@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use dmw_core::paths::{builds_dir, tectonic_cache_dir};
 use dmw_core::schema::{Diagnostic, DiagnosticSeverity, ExportMode, WorksheetDocument};
+use dmw_core::settings::{load_settings, AppSettings, EnginePreference};
 use dmw_core::validate::{has_errors, validate_worksheet};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -45,16 +46,33 @@ impl TeXEngine {
     }
 }
 
-/// Resolves the best available LaTeX engine binary:
-/// 1. `DMW_TECTONIC_PATH` env var
-/// 2. Bundled sidecar next to the current executable
-/// 3. `tectonic` on `PATH`
-/// 4. Fallback `xelatex` or `lualatex` on `PATH`
-pub fn discover_tex_engine() -> Option<(TeXEngine, PathBuf)> {
+/// Infers the `TeXEngine` variant for a user-supplied custom binary path.
+fn infer_engine_for_custom_path(pref: EnginePreference, path: &Path) -> TeXEngine {
+    match pref {
+        EnginePreference::Tectonic => TeXEngine::Tectonic,
+        EnginePreference::XeLaTeX => TeXEngine::XeLaTeX,
+        EnginePreference::LuaLaTeX => TeXEngine::LuaLaTeX,
+        EnginePreference::Auto => {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            if name.contains("xelatex") {
+                TeXEngine::XeLaTeX
+            } else if name.contains("lualatex") {
+                TeXEngine::LuaLaTeX
+            } else {
+                TeXEngine::Tectonic
+            }
+        }
+    }
+}
+
+fn discover_tectonic_binary() -> Option<PathBuf> {
     if let Ok(custom) = std::env::var("DMW_TECTONIC_PATH") {
         let p = PathBuf::from(custom);
         if p.is_file() {
-            return Some((TeXEngine::Tectonic, p));
+            return Some(p);
         }
     }
 
@@ -71,23 +89,80 @@ pub fn discover_tex_engine() -> Option<(TeXEngine, PathBuf)> {
             for name in candidates {
                 let p = dir.join(name);
                 if p.is_file() {
-                    return Some((TeXEngine::Tectonic, p));
+                    return Some(p);
                 }
             }
         }
     }
 
-    for (engine, bin) in [
-        (TeXEngine::Tectonic, "tectonic"),
-        (TeXEngine::XeLaTeX, "xelatex"),
-        (TeXEngine::LuaLaTeX, "lualatex"),
-    ] {
-        if let Some(found) = find_on_path(bin) {
-            return Some((engine, found));
+    find_on_path("tectonic")
+}
+
+/// Resolves the best available LaTeX engine binary using the provided `AppSettings`:
+/// 1. If `custom_engine_path` is set and points to a file, use it.
+/// 2. Otherwise respect `engine_preference`:
+///    - `Auto`: Tectonic -> XeLaTeX -> LuaLaTeX
+///    - `Tectonic`: only Tectonic
+///    - `XeLaTeX`: only `xelatex` on `PATH`
+///    - `LuaLaTeX`: only `lualatex` on `PATH`
+pub fn discover_tex_engine_with_settings(settings: &AppSettings) -> Option<(TeXEngine, PathBuf)> {
+    if let Some(custom_path) = settings
+        .custom_engine_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let p = PathBuf::from(custom_path);
+        if p.is_file() {
+            let engine = infer_engine_for_custom_path(settings.engine_preference, &p);
+            return Some((engine, p));
         }
     }
 
-    None
+    match settings.engine_preference {
+        EnginePreference::Auto => {
+            if let Some(p) = discover_tectonic_binary() {
+                return Some((TeXEngine::Tectonic, p));
+            }
+            if let Some(p) = find_on_path("xelatex") {
+                return Some((TeXEngine::XeLaTeX, p));
+            }
+            if let Some(p) = find_on_path("lualatex") {
+                return Some((TeXEngine::LuaLaTeX, p));
+            }
+            None
+        }
+        EnginePreference::Tectonic => discover_tectonic_binary().map(|p| (TeXEngine::Tectonic, p)),
+        EnginePreference::XeLaTeX => find_on_path("xelatex").map(|p| (TeXEngine::XeLaTeX, p)),
+        EnginePreference::LuaLaTeX => find_on_path("lualatex").map(|p| (TeXEngine::LuaLaTeX, p)),
+    }
+}
+
+/// Resolves the best available LaTeX engine binary according to persisted `AppSettings`.
+pub fn discover_tex_engine() -> Option<(TeXEngine, PathBuf)> {
+    discover_tex_engine_with_settings(&load_settings())
+}
+
+/// Removes all cached build subdirectories inside `builds_dir()` and returns
+/// the number of cached builds cleared.
+pub fn clear_build_cache() -> Result<usize, std::io::Error> {
+    clear_build_cache_in(&builds_dir())
+}
+
+fn clear_build_cache_in(dir: &Path) -> Result<usize, std::io::Error> {
+    if !dir.exists() {
+        return Ok(0);
+    }
+    let mut cleared = 0;
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            std::fs::remove_dir_all(&path)?;
+            cleared += 1;
+        }
+    }
+    Ok(cleared)
 }
 
 fn find_on_path(bin: &str) -> Option<PathBuf> {
@@ -703,5 +778,62 @@ l.4 Solve $\\frca
             answer_key.acroform_field_count, 0,
             "Answer Key PDF must not contain fillable form fields"
         );
+    }
+
+    #[test]
+    fn custom_engine_path_infers_engine_from_filename_and_preference() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let xelatex_bin = dir.path().join("xelatex.exe");
+        let lualatex_bin = dir.path().join("lualatex");
+        let generic_bin = dir.path().join("my-tex-bin");
+        std::fs::write(&xelatex_bin, b"").expect("write dummy xelatex");
+        std::fs::write(&lualatex_bin, b"").expect("write dummy lualatex");
+        std::fs::write(&generic_bin, b"").expect("write dummy generic");
+
+        let auto_xe = discover_tex_engine_with_settings(&AppSettings {
+            engine_preference: EnginePreference::Auto,
+            custom_engine_path: Some(xelatex_bin.to_string_lossy().to_string()),
+        });
+        assert_eq!(auto_xe, Some((TeXEngine::XeLaTeX, xelatex_bin.clone())));
+
+        let auto_lua = discover_tex_engine_with_settings(&AppSettings {
+            engine_preference: EnginePreference::Auto,
+            custom_engine_path: Some(lualatex_bin.to_string_lossy().to_string()),
+        });
+        assert_eq!(auto_lua, Some((TeXEngine::LuaLaTeX, lualatex_bin)));
+
+        let auto_generic = discover_tex_engine_with_settings(&AppSettings {
+            engine_preference: EnginePreference::Auto,
+            custom_engine_path: Some(generic_bin.to_string_lossy().to_string()),
+        });
+        assert_eq!(
+            auto_generic,
+            Some((TeXEngine::Tectonic, generic_bin.clone()))
+        );
+
+        let forced_lua = discover_tex_engine_with_settings(&AppSettings {
+            engine_preference: EnginePreference::LuaLaTeX,
+            custom_engine_path: Some(generic_bin.to_string_lossy().to_string()),
+        });
+        assert_eq!(forced_lua, Some((TeXEngine::LuaLaTeX, generic_bin)));
+    }
+
+    #[test]
+    fn clear_build_cache_removes_build_subdirectories_and_counts_them() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert_eq!(clear_build_cache_in(dir.path()).unwrap(), 0);
+
+        let build_a = dir.path().join("hash_aaa");
+        let build_b = dir.path().join("hash_bbb");
+        std::fs::create_dir_all(&build_a).unwrap();
+        std::fs::create_dir_all(&build_b).unwrap();
+        std::fs::write(build_a.join("worksheet.pdf"), b"%PDF").unwrap();
+        std::fs::write(dir.path().join("keep.txt"), b"note").unwrap();
+
+        let cleared = clear_build_cache_in(dir.path()).unwrap();
+        assert_eq!(cleared, 2);
+        assert!(!build_a.exists());
+        assert!(!build_b.exists());
+        assert!(dir.path().join("keep.txt").is_file());
     }
 }
