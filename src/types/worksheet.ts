@@ -7,6 +7,12 @@ export type WorkspaceKind = "blank" | "lined" | "grid" | "short_answer" | "none"
 export type DiagramKind = "tikz" | "svg" | "image";
 export type Alignment = "center" | "left" | "right";
 export type DiagnosticSeverity = "error" | "warning";
+export type EnginePreference = "auto" | "tectonic" | "xelatex" | "lualatex";
+
+export interface AppSettings {
+  engine_preference: EnginePreference;
+  custom_engine_path: string | null;
+}
 
 export interface WorksheetMetadata {
   title: string;
@@ -188,6 +194,8 @@ export interface EngineStatus {
   engine_name: string | null;
   engine_path: string | null;
   cache_warm: boolean;
+  builds_dir: string;
+  tectonic_cache_dir: string;
 }
 
 export interface McpConfigInfo {

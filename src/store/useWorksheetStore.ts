@@ -54,6 +54,7 @@ interface WorksheetState {
   updateActiveDoc: (updater: (doc: WorksheetDocument) => WorksheetDocument) => void;
   setExportMode: (mode: ExportMode) => void;
   setInteractiveForms: (enabled: boolean) => void;
+  setEngineStatus: (status: EngineStatus) => void;
   recompileNow: () => Promise<void>;
   pollForExternalUpdates: () => Promise<void>;
   dismissMcpNotice: () => void;
@@ -373,6 +374,8 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       set({ interactiveForms: enabled });
     }
   },
+
+  setEngineStatus: (status) => set({ engineStatus: status }),
 
   recompileNow: async () => {
     const { activeDoc, exportMode, interactiveForms } = get();

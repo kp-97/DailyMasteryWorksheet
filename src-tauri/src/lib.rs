@@ -5,15 +5,16 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use base64::Engine as _;
-use dmw_core::paths::{app_data_dir, assets_dir, default_db_path, tectonic_cache_dir};
+use dmw_core::paths::{app_data_dir, assets_dir, builds_dir, default_db_path, tectonic_cache_dir};
 use dmw_core::schema::{
     AnswerBlock, Block, DefinitionBlock, Diagnostic, DiagnosticSeverity, Difficulty, ExportMode,
     Folder, NotationItem, QuestionBlock, WorksheetDocument, WorksheetMetadata, WorksheetSummary,
     WorkspaceConfig, WorkspaceKind,
 };
+use dmw_core::settings::{load_settings, save_settings, AppSettings};
 use dmw_core::storage::WorksheetRepository;
 use dmw_core::validate::{has_errors, validate_worksheet};
-use dmw_latex::runner::{compile_worksheet, discover_tex_engine, CompileResult};
+use dmw_latex::runner::{clear_build_cache, compile_worksheet, discover_tex_engine, CompileResult};
 use dmw_latex::template::render_worksheet_latex;
 use serde::Serialize;
 use tauri::Manager as _;
@@ -32,6 +33,8 @@ pub struct EngineStatus {
     pub engine_name: Option<String>,
     pub engine_path: Option<String>,
     pub cache_warm: bool,
+    pub builds_dir: String,
+    pub tectonic_cache_dir: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -358,6 +361,8 @@ fn get_engine_status() -> EngineStatus {
     let cache_warm = std::fs::read_dir(&cache_dir)
         .map(|mut entries| entries.next().is_some())
         .unwrap_or(false);
+    let builds_dir_str = builds_dir().to_string_lossy().to_string();
+    let tectonic_cache_dir_str = cache_dir.to_string_lossy().to_string();
 
     match discover_tex_engine() {
         Some((engine, path)) => EngineStatus {
@@ -365,14 +370,34 @@ fn get_engine_status() -> EngineStatus {
             engine_name: Some(engine.name().to_string()),
             engine_path: Some(path.to_string_lossy().to_string()),
             cache_warm,
+            builds_dir: builds_dir_str,
+            tectonic_cache_dir: tectonic_cache_dir_str,
         },
         None => EngineStatus {
             available: false,
             engine_name: None,
             engine_path: None,
             cache_warm,
+            builds_dir: builds_dir_str,
+            tectonic_cache_dir: tectonic_cache_dir_str,
         },
     }
+}
+
+#[tauri::command]
+fn get_app_settings() -> AppSettings {
+    load_settings()
+}
+
+#[tauri::command]
+fn save_app_settings(settings: AppSettings) -> Result<EngineStatus, String> {
+    save_settings(&settings).map_err(|e| format!("Failed to save settings: {e}"))?;
+    Ok(get_engine_status())
+}
+
+#[tauri::command]
+fn clear_build_cache_cmd() -> Result<usize, String> {
+    clear_build_cache().map_err(|e| format!("Failed to clear build cache: {e}"))
 }
 
 #[tauri::command]
@@ -894,6 +919,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             get_engine_status,
+            get_app_settings,
+            save_app_settings,
+            clear_build_cache_cmd,
             get_mcp_config_info,
             get_mcp_server_status,
             start_mcp_server,
