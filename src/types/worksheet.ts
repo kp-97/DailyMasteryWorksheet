@@ -56,6 +56,7 @@ export interface DefinitionBlock {
   statement: string;
   intuition?: string | null;
   notation: NotationItem[];
+  page_break_before?: boolean;
 }
 
 export interface Callout {
@@ -70,6 +71,7 @@ export interface ExplanationBlock {
   body: string;
   steps: string[];
   callout?: Callout | null;
+  page_break_before?: boolean;
 }
 
 export interface WorkspaceConfig {
@@ -93,6 +95,7 @@ export interface QuestionBlock {
   points?: number | null;
   workspace?: WorkspaceConfig | null;
   fillable: boolean;
+  page_break_before?: boolean;
 }
 
 export interface AnswerBlock {
@@ -102,6 +105,7 @@ export interface AnswerBlock {
   final_answer: string;
   steps: string[];
   notes?: string | null;
+  page_break_before?: boolean;
 }
 
 export interface DiagramBlock {
@@ -113,6 +117,7 @@ export interface DiagramBlock {
   alt_text?: string | null;
   width_fraction: number;
   alignment: Alignment;
+  page_break_before?: boolean;
 }
 
 export type Block =

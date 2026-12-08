@@ -14,6 +14,7 @@ import {
   KeyRound,
   Lightbulb,
   Plus,
+  SeparatorHorizontal,
   Settings2,
   Trash2,
   Type,
@@ -70,6 +71,7 @@ function createBlock(type: BlockType, existingBlocks: Block[]): Block {
         statement: "State the formal definition using $math$ as needed.",
         intuition: null,
         notation: [],
+        page_break_before: false,
       };
     case "explanation":
       return {
@@ -79,6 +81,7 @@ function createBlock(type: BlockType, existingBlocks: Block[]): Block {
         body: "Walk through the reasoning step by step.",
         steps: [],
         callout: null,
+        page_break_before: false,
       };
     case "question":
       return {
@@ -90,6 +93,7 @@ function createBlock(type: BlockType, existingBlocks: Block[]): Block {
         points: 4,
         workspace: { kind: "lined", height_mm: 35, lines: null },
         fillable: true,
+        page_break_before: false,
       };
     case "answer": {
       const lastQuestion = [...existingBlocks]
@@ -102,6 +106,7 @@ function createBlock(type: BlockType, existingBlocks: Block[]): Block {
         final_answer: "",
         steps: [],
         notes: null,
+        page_break_before: false,
       };
     }
     case "diagram":
@@ -115,6 +120,7 @@ function createBlock(type: BlockType, existingBlocks: Block[]): Block {
         alt_text: null,
         width_fraction: 0.75,
         alignment: "center",
+        page_break_before: false,
       };
   }
 }
@@ -886,6 +892,20 @@ export function BlockEditor() {
                       </div>
                     )}
 
+                    {block.page_break_before && (
+                      <div
+                        aria-label="Page break before this block"
+                        className="mb-2 flex items-center gap-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-500 select-none"
+                      >
+                        <span className="flex-1 border-t border-dashed border-indigo-300" />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 ring-1 ring-indigo-200/80">
+                          <SeparatorHorizontal className="h-2.5 w-2.5" />
+                          Page Break
+                        </span>
+                        <span className="flex-1 border-t border-dashed border-indigo-300" />
+                      </div>
+                    )}
+
                     <div
                       className={`overflow-hidden rounded-xl border bg-white shadow-2xs transition ${
                         isDraggedCard
@@ -942,6 +962,29 @@ export function BlockEditor() {
                         </div>
 
                       <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          title={
+                            block.page_break_before
+                              ? "Remove page break before block"
+                              : "Start this block on a new page"
+                          }
+                          aria-pressed={!!block.page_break_before}
+                          onClick={() =>
+                            updateBlock(index, {
+                              ...block,
+                              page_break_before: !block.page_break_before,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium transition ${
+                            block.page_break_before
+                              ? "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
+                              : "text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+                          }`}
+                        >
+                          <SeparatorHorizontal className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">New page</span>
+                        </button>
                         {block.type !== "diagram" && (
                           <button
                             type="button"

@@ -468,6 +468,7 @@ mod tests {
                     points: Some(4),
                     workspace: None,
                     fillable: true,
+                    page_break_before: false,
                 }),
                 Block::Answer(AnswerBlock {
                     id: "a_01".to_string(),
@@ -475,6 +476,7 @@ mod tests {
                     final_answer: "$\\frac{1}{3}$".to_string(),
                     steps: vec![],
                     notes: None,
+                    page_break_before: false,
                 }),
             ],
         )
