@@ -66,6 +66,11 @@ pub(super) fn render_blocks(
                 if is_student_mode && is_answer_only_section(&doc.blocks, idx) {
                     continue;
                 }
+                if mode == ExportMode::AnswerKeyInline
+                    && is_linked_answers_only_section(&doc.blocks, idx)
+                {
+                    continue;
+                }
                 body_latex.push_str(&format!("\n% @dmw:block_start id={} type=section\n", s.id));
                 if s.page_break_before {
                     body_latex.push_str("\\clearpage\n");
@@ -316,6 +321,23 @@ fn is_answer_only_section(blocks: &[Block], section_idx: usize) -> bool {
         }
     }
     saw_answer
+}
+
+/// Returns `true` if the section at `section_idx` is followed exclusively by
+/// linked `Block::Answer` blocks (at least one) before the next `Block::Section`
+/// or end of document. In `AnswerKeyInline` mode, linked answers are already
+/// rendered inline beneath their questions, so keeping such a section would
+/// leave an empty trailing "Answer Key" heading.
+fn is_linked_answers_only_section(blocks: &[Block], section_idx: usize) -> bool {
+    let mut saw_linked_answer = false;
+    for block in &blocks[section_idx + 1..] {
+        match block {
+            Block::Section(_) => break,
+            Block::Answer(a) if a.question_id.is_some() => saw_linked_answer = true,
+            _ => return false,
+        }
+    }
+    saw_linked_answer
 }
 
 fn render_workspace(ws: &WorkspaceConfig, field_name: &str, enable_forms: bool) -> String {

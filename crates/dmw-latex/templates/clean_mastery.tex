@@ -132,7 +132,11 @@
 \vspace{4pt}
 {% endif %}
 
+{% if not is_answers_only_mode %}
 \noindent\textcolor{dmwRule}{\rule{\linewidth}{0.6pt}}
+{% else %}
+\vspace{-12pt}
+{% endif %}
 
 {% if instructions %}
 \vspace{4pt}

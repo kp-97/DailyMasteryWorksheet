@@ -22,6 +22,7 @@ pub fn render_worksheet_latex(
     interactive_forms_override: Option<bool>,
 ) -> Result<String, TemplateError> {
     let is_student_mode = mode == ExportMode::Student;
+    let is_answers_only_mode = mode == ExportMode::AnswerKeyAppendix;
     let enable_forms =
         is_student_mode && interactive_forms_override.unwrap_or(doc.layout.interactive_forms);
 
@@ -58,9 +59,11 @@ pub fn render_worksheet_latex(
             meta_parts.push(escape_latex_math_aware(d));
         }
     }
-    if let Some(dur) = &doc.metadata.duration {
-        if !dur.trim().is_empty() {
-            meta_parts.push(format!("Duration: {}", escape_latex_math_aware(dur)));
+    if !is_answers_only_mode {
+        if let Some(dur) = &doc.metadata.duration {
+            if !dur.trim().is_empty() {
+                meta_parts.push(format!("Duration: {}", escape_latex_math_aware(dur)));
+            }
         }
     }
 
@@ -162,6 +165,7 @@ pub fn render_worksheet_latex(
         meta_line => meta_line,
         show_student_header => doc.metadata.show_student_header,
         is_student_mode => is_student_mode,
+        is_answers_only_mode => is_answers_only_mode,
         enable_forms => enable_forms,
         instructions => if mode == ExportMode::AnswerKeyAppendix {
             None
