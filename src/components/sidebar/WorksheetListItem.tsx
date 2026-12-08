@@ -1,4 +1,4 @@
-import { Copy, GripVertical, Layers, Trash2 } from "lucide-react";
+import { Copy, GripVertical, Trash2 } from "lucide-react";
 import type { WorksheetSummary } from "../../types/worksheet";
 import type { DragItem } from "./useSidebarDrag";
 
@@ -70,17 +70,13 @@ export function WorksheetListItem({
           <div className="truncate text-xs font-semibold text-slate-900">
             {item.title || "Untitled Worksheet"}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-            {item.subject && (
+          {item.subject && (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
               <span className="truncate rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 ring-1 ring-slate-200">
                 {item.subject}
               </span>
-            )}
-            <span className="inline-flex items-center gap-0.5">
-              <Layers className="h-3 w-3 text-slate-400" />
-              {item.block_count}
-            </span>
-          </div>
+            </div>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, FileText } from "lucide-react";
+import { Bot, ChevronsDownUp, FileText } from "lucide-react";
 import {
   extractUniqueSubjects,
   extractUniqueTags,
@@ -45,7 +45,7 @@ export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
 
   const [query, setQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState("");
-  const [selectedTag, setSelectedTag] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -79,18 +79,27 @@ export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
   }, [loadingLibrary, selectedSubject, subjects]);
 
   useEffect(() => {
-    if (
-      !loadingLibrary &&
-      selectedTag &&
-      !tags.some((t) => t.toLowerCase() === selectedTag.toLowerCase())
-    ) {
-      setSelectedTag("");
+    if (!loadingLibrary && selectedTags.length > 0) {
+      const available = new Set(tags.map((t) => t.toLowerCase()));
+      const pruned = selectedTags.filter((t) => available.has(t.toLowerCase()));
+      if (pruned.length !== selectedTags.length) {
+        setSelectedTags(pruned);
+      }
     }
-  }, [loadingLibrary, selectedTag, tags]);
+  }, [loadingLibrary, selectedTags, tags]);
+
+  const toggleTag = (tag: string) => {
+    const key = tag.toLowerCase();
+    setSelectedTags((prev) =>
+      prev.some((t) => t.toLowerCase() === key)
+        ? prev.filter((t) => t.toLowerCase() !== key)
+        : [...prev, tag]
+    );
+  };
 
   const activeFilter = useMemo(
-    () => ({ query, subject: selectedSubject, tag: selectedTag }),
-    [query, selectedSubject, selectedTag]
+    () => ({ query, subject: selectedSubject, tags: selectedTags }),
+    [query, selectedSubject, selectedTags]
   );
 
   const isFilterActive = hasActiveLibraryFilter(activeFilter);
@@ -98,7 +107,7 @@ export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
   const clearFilters = () => {
     setQuery("");
     setSelectedSubject("");
-    setSelectedTag("");
+    setSelectedTags([]);
   };
 
   const filtered = useMemo(
@@ -111,7 +120,7 @@ export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
     filtered,
     isFilterActive,
     selectedSubject,
-    selectedTag,
+    selectedTags,
     trimmedQuery,
     createNewFolder,
     renameExistingFolder,
@@ -174,8 +183,9 @@ export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
         selectedSubject={selectedSubject}
         onSubjectChange={setSelectedSubject}
         tags={tags}
-        selectedTag={selectedTag}
-        onTagChange={setSelectedTag}
+        selectedTags={selectedTags}
+        onToggleTag={toggleTag}
+        onClearTags={() => setSelectedTags([])}
         isFilterActive={isFilterActive}
         filteredCount={filtered.length}
         totalCount={summaries.length}
@@ -230,6 +240,21 @@ export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
             {/* Nested Collapsible Folder Tree */}
             {folderState.rootFolders.length > 0 && (
               <div className="space-y-1.5">
+                <div className="flex items-center justify-between px-1.5">
+                  <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                    Folders
+                  </span>
+                  <button
+                    type="button"
+                    onClick={folderState.collapseAllFolders}
+                    disabled={!folderState.hasExpandedFolders}
+                    title="Collapse all folders"
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500"
+                  >
+                    <ChevronsDownUp className="h-3 w-3" />
+                    Collapse all
+                  </button>
+                </div>
                 {folderState.rootFolders.map((folder) => (
                   <FolderTreeNode
                     key={folder.id}
