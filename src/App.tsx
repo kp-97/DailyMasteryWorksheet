@@ -22,7 +22,7 @@ import { getAppInfo } from "./lib/api";
 import { checkForNewRelease, type ReleaseInfo } from "./lib/releases";
 import { useWorksheetStore } from "./store/useWorksheetStore";
 
-const FALLBACK_VERSION = "0.2.0";
+const FALLBACK_VERSION = "0.2.1";
 
 type AppMode = "educator" | "student";
 
