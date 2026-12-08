@@ -87,6 +87,9 @@ describe("libraryFilter", () => {
     expect(hasActiveLibraryFilter({ query: "parts" })).toBe(true);
     expect(hasActiveLibraryFilter({ subject: "Physics" })).toBe(true);
     expect(hasActiveLibraryFilter({ tag: "mastery" })).toBe(true);
+    expect(hasActiveLibraryFilter({ tags: [] })).toBe(false);
+    expect(hasActiveLibraryFilter({ tags: ["   "] })).toBe(false);
+    expect(hasActiveLibraryFilter({ tags: ["mastery", "calculus"] })).toBe(true);
   });
 
   it("returns all summaries when no filter is set", () => {
@@ -105,6 +108,23 @@ describe("libraryFilter", () => {
       tag: "calculus",
     });
     expect(result.map((s) => s.id)).toEqual(["ws_1", "ws_4"]);
+  });
+
+  it("filters by multiple toggled tags requiring all selected tags", () => {
+    const single = filterWorksheetSummaries(sampleSummaries, {
+      tags: ["mastery"],
+    });
+    expect(single.map((s) => s.id)).toEqual(["ws_1", "ws_2"]);
+
+    const multi = filterWorksheetSummaries(sampleSummaries, {
+      tags: ["mastery", "Calculus"],
+    });
+    expect(multi.map((s) => s.id)).toEqual(["ws_1"]);
+
+    const disjoint = filterWorksheetSummaries(sampleSummaries, {
+      tags: ["mastery", "mechanics"],
+    });
+    expect(disjoint).toEqual([]);
   });
 
   it("filters by search query across title, subject, and tags", () => {

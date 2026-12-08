@@ -6,7 +6,7 @@ interface UseSidebarFoldersOptions {
   filtered: WorksheetSummary[];
   isFilterActive: boolean;
   selectedSubject: string;
-  selectedTag: string;
+  selectedTags: string[];
   trimmedQuery: string;
   createNewFolder: (
     name: string,
@@ -21,7 +21,7 @@ export function useSidebarFolders({
   filtered,
   isFilterActive,
   selectedSubject,
-  selectedTag,
+  selectedTags,
   trimmedQuery,
   createNewFolder,
   renameExistingFolder,
@@ -128,7 +128,7 @@ export function useSidebarFolders({
 
   const folderMatchesSearch = (folderId: string): boolean => {
     if (!isFilterActive) return true;
-    const hasFacetFilter = Boolean(selectedSubject || selectedTag);
+    const hasFacetFilter = Boolean(selectedSubject || selectedTags.length > 0);
     const visited = new Set<string>();
     const walk = (id: string): boolean => {
       if (visited.has(id)) return false;
@@ -155,7 +155,7 @@ export function useSidebarFolders({
       childFoldersByParent,
       isFilterActive,
       selectedSubject,
-      selectedTag,
+      selectedTags,
       trimmedQuery,
       worksheetsByFolder,
     ]
@@ -171,6 +171,19 @@ export function useSidebarFolders({
       [folderId]: !prev[folderId],
     }));
   };
+
+  const collapseAllFolders = () => {
+    const next: Record<string, boolean> = {};
+    for (const folder of folders) {
+      next[folder.id] = true;
+    }
+    setCollapsedFolders(next);
+  };
+
+  const hasExpandedFolders = useMemo(
+    () => folders.some((folder) => !collapsedFolders[folder.id]),
+    [folders, collapsedFolders]
+  );
 
   const startCreateFolder = (parentId: string | null) => {
     onCloseContextMenu();
@@ -238,8 +251,10 @@ export function useSidebarFolders({
     countSubtreeWorksheets,
     folderMatchesSearch,
     collapsedFolders,
+    hasExpandedFolders,
     expandFolder,
     toggleFolder,
+    collapseAllFolders,
     confirmDeleteFolderId,
     setConfirmDeleteFolderId,
     creatingFolderParent,

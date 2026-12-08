@@ -4,6 +4,7 @@ export interface LibraryFilter {
   query?: string;
   subject?: string;
   tag?: string;
+  tags?: string[];
 }
 
 export function extractUniqueSubjects(summaries: WorksheetSummary[]): string[] {
@@ -38,9 +39,24 @@ export function extractUniqueTags(summaries: WorksheetSummary[]): string[] {
   );
 }
 
+function collectNormalizedTags(filter: LibraryFilter): string[] {
+  const seen = new Set<string>();
+  const single = filter.tag?.trim().toLowerCase();
+  if (single) seen.add(single);
+  if (filter.tags) {
+    for (const raw of filter.tags) {
+      const normalized = raw.trim().toLowerCase();
+      if (normalized) seen.add(normalized);
+    }
+  }
+  return Array.from(seen);
+}
+
 export function hasActiveLibraryFilter(filter: LibraryFilter): boolean {
   return Boolean(
-    filter.query?.trim() || filter.subject?.trim() || filter.tag?.trim()
+    filter.query?.trim() ||
+      filter.subject?.trim() ||
+      collectNormalizedTags(filter).length > 0
   );
 }
 
@@ -50,9 +66,9 @@ export function filterWorksheetSummaries(
 ): WorksheetSummary[] {
   const query = filter.query?.trim().toLowerCase() ?? "";
   const subject = filter.subject?.trim().toLowerCase() ?? "";
-  const tag = filter.tag?.trim().toLowerCase() ?? "";
+  const selectedTags = collectNormalizedTags(filter);
 
-  if (!query && !subject && !tag) {
+  if (!query && !subject && selectedTags.length === 0) {
     return summaries;
   }
 
@@ -69,8 +85,11 @@ export function filterWorksheetSummaries(
         return false;
       }
     }
-    if (tag) {
-      if (!summary.tags.some((t) => t.trim().toLowerCase() === tag)) {
+    if (selectedTags.length > 0) {
+      const summaryTags = new Set(
+        summary.tags.map((t) => t.trim().toLowerCase()).filter(Boolean)
+      );
+      if (!selectedTags.every((t) => summaryTags.has(t))) {
         return false;
       }
     }
