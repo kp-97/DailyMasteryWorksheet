@@ -153,8 +153,8 @@ export function PreviewPane() {
 
   const tabs: { id: PreviewTab; label: string }[] = [
     { id: "student", label: "Student PDF" },
-    { id: "answer_key_inline", label: "Answer Key (Inline)" },
-    { id: "answer_key_appendix", label: "Answer Key (Appendix)" },
+    { id: "answer_key_inline", label: "Educator PDF (Inline Answers)" },
+    { id: "answer_key_appendix", label: "Answers PDF" },
     { id: "tex", label: "LaTeX (.tex)" },
   ];
 

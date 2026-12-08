@@ -56,11 +56,11 @@ export function ExportOptionCards({
             <FolderOutput className="mt-0.5 h-4 w-4 shrink-0 text-slate-800" />
             <div>
               <div className="text-xs font-semibold text-slate-900">
-                Both PDFs (Student + Answer Key)
+                Both PDFs (Student + Educator / Answers)
               </div>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Export student worksheet and answer key into one folder in a
-                single click.
+                Export Student PDF and Educator or Answers PDF into one folder
+                in a single click.
               </p>
             </div>
           </div>
@@ -100,7 +100,7 @@ export function ExportOptionCards({
             </button>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] text-slate-500">Key:</span>
+            <span className="text-[11px] text-slate-500">Answers:</span>
             <button
               type="button"
               onClick={() => onBothAnswerKeyStyleChange("answer_key_inline")}
@@ -110,7 +110,7 @@ export function ExportOptionCards({
                   : "bg-slate-200/70 text-slate-600 hover:bg-slate-200"
               }`}
             >
-              Inline
+              Educator (Inline)
             </button>
             <button
               type="button"
@@ -121,7 +121,7 @@ export function ExportOptionCards({
                   : "bg-slate-200/70 text-slate-600 hover:bg-slate-200"
               }`}
             >
-              Appendix
+              Answers PDF
             </button>
           </div>
         </div>
@@ -193,10 +193,10 @@ export function ExportOptionCards({
             <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-slate-700" />
             <div>
               <div className="text-xs font-semibold text-slate-900">
-                Answer Key PDF
+                Educator / Answers PDF
               </div>
               <p className="mt-0.5 text-[11px] text-slate-500">
-                Solutions rendered inline beneath questions or as an appendix.
+                Export questions with inline answers, or an answers-only PDF.
               </p>
             </div>
           </div>
@@ -211,8 +211,8 @@ export function ExportOptionCards({
                 format: "pdf",
                 suffix:
                   answerKeyStyle === "answer_key_inline"
-                    ? "answer-key-inline"
-                    : "answer-key-appendix",
+                    ? "educator-inline"
+                    : "answers",
               })
             }
             className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
@@ -230,7 +230,7 @@ export function ExportOptionCards({
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
-            Inline
+            Educator PDF (Inline Answers)
           </button>
           <button
             type="button"
@@ -241,7 +241,7 @@ export function ExportOptionCards({
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
-            Appendix
+            Answers PDF
           </button>
         </div>
       </div>
