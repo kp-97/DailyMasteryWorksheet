@@ -16,6 +16,7 @@ import {
   Search,
   Tag,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import {
@@ -24,6 +25,7 @@ import {
   filterWorksheetSummaries,
   hasActiveLibraryFilter,
 } from "../lib/libraryFilter";
+import { isTauriRuntime } from "../lib/releases";
 import { useWorksheetStore } from "../store/useWorksheetStore";
 import type { Folder, WorksheetSummary } from "../types/worksheet";
 
@@ -48,6 +50,7 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
   const loadingLibrary = useWorksheetStore((s) => s.loadingLibrary);
   const selectWorksheet = useWorksheetStore((s) => s.selectWorksheet);
   const createNewWorksheet = useWorksheetStore((s) => s.createNewWorksheet);
+  const importWorksheetFromPath = useWorksheetStore((s) => s.importWorksheetFromPath);
   const duplicateExisting = useWorksheetStore((s) => s.duplicateExisting);
   const deleteExisting = useWorksheetStore((s) => s.deleteExisting);
   const createNewFolder = useWorksheetStore((s) => s.createNewFolder);
@@ -90,6 +93,7 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
 
   const newFolderInputRef = useRef<HTMLInputElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
   const createHandledRef = useRef(false);
   const renameHandledRef = useRef(false);
 
@@ -316,6 +320,23 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
     renameHandledRef.current = true;
     setRenamingFolderId(null);
     setRenameFolderDraft("");
+  };
+
+  const handleImportWorksheet = async () => {
+    if (isTauriRuntime()) {
+      const { open: openDialog } = await import("@tauri-apps/plugin-dialog");
+      const selected = await openDialog({
+        multiple: false,
+        title: "Import Worksheet (.dmw.json)",
+        filters: [
+          { name: "DailyMasteryWorksheet", extensions: ["dmw.json", "json"] },
+        ],
+      });
+      if (!selected || Array.isArray(selected)) return;
+      await importWorksheetFromPath(selected);
+    } else {
+      importFileInputRef.current?.click();
+    }
   };
 
   const toggleFolder = (folderId: string) => {
@@ -769,6 +790,27 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
           >
             <FolderPlus className="h-3.5 w-3.5" />
           </button>
+          <button
+            type="button"
+            title="Import Worksheet (.dmw.json)"
+            aria-label="Import"
+            onClick={() => void handleImportWorksheet()}
+            className="flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2 text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <Upload className="h-3.5 w-3.5" />
+          </button>
+          <input
+            ref={importFileInputRef}
+            type="file"
+            accept=".dmw.json,.json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              void file.text().then((text) => importWorksheetFromPath(text));
+            }}
+          />
         </div>
 
         <div className="relative">
