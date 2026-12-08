@@ -90,6 +90,13 @@ fn student_mode_omits_answer_only_sections_and_answer_blocks() {
     assert!(!tex.contains("12x^3 - 5"));
     assert!(!tex.contains("% @dmw:block_start id=sec_ans"));
     assert!(tex.contains("Differentiate"));
+
+    // Educator PDF (Inline Answers) should also omit the trailing Answer Key
+    // section when all answers inside it are already rendered inline.
+    let inline_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+    assert!(!inline_tex.contains("\\section*{Answer Key}"));
+    assert!(!inline_tex.contains("% @dmw:block_start id=sec_ans"));
+    assert!(inline_tex.contains("12x^3 - 5"));
 }
 
 #[test]
@@ -117,6 +124,14 @@ fn answer_key_modes_omit_forms_and_include_solutions() {
     assert!(
         !answers_only.contains("Show all steps."),
         "Answers PDF must not include student instructions"
+    );
+    assert!(
+        !answers_only.contains("Duration:"),
+        "Answers PDF must omit duration"
+    );
+    assert!(
+        !answers_only.contains(r"\noindent\textcolor{dmwRule}{\rule{\linewidth}{0.6pt}}"),
+        "Answers PDF must omit the header dividing line"
     );
     assert!(
         !answers_only.contains("\\clearpage"),
