@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Settings2 } from "lucide-react";
 import type { Alignment, PaperSize, WorksheetDocument } from "../../types/worksheet";
+import { AnswerLayoutOptions } from "./AnswerLayoutOptions";
 import { StudentHeaderFieldsEditor } from "./StudentHeaderFieldsEditor";
 
 interface WorksheetHeaderPanelProps {
@@ -251,6 +252,16 @@ export function WorksheetHeaderPanel({
               }
             />
           )}
+
+          <AnswerLayoutOptions
+            layout={activeDoc.layout}
+            onChange={(patch) =>
+              updateActiveDoc((doc) => ({
+                ...doc,
+                layout: { ...doc.layout, ...patch },
+              }))
+            }
+          />
 
           {/* Collapsible Header & Footer overrides */}
           <div className="border-t border-slate-100 pt-3">

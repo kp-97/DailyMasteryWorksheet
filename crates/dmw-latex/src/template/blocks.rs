@@ -5,6 +5,7 @@ use dmw_core::schema::{
     WorksheetDocument, WorkspaceConfig, WorkspaceKind,
 };
 
+use super::answers::render_answer_block;
 use crate::escape::{escape_latex_math_aware, sanitize_field_name};
 
 pub(super) fn render_blocks(
@@ -38,6 +39,12 @@ pub(super) fn render_blocks(
     let mut body_latex = String::new();
     let appendix_latex = String::new();
 
+    let parts_on_new_line = match mode {
+        ExportMode::AnswerKeyInline => doc.layout.answer_parts_new_line_educator,
+        ExportMode::AnswerKeyAppendix => doc.layout.answer_parts_new_line_answers,
+        ExportMode::Student => false,
+    };
+
     if mode == ExportMode::AnswerKeyAppendix {
         body_latex.push_str("\\section*{Answers}\n");
         let mut rendered_any = false;
@@ -47,7 +54,7 @@ pub(super) fn render_blocks(
                     .question_id
                     .as_deref()
                     .and_then(|qid| question_numbers.get(qid).copied());
-                body_latex.push_str(&render_answer_block(a, qnum));
+                body_latex.push_str(&render_answer_block(a, qnum, parts_on_new_line));
                 rendered_any = true;
             }
         }
@@ -237,7 +244,11 @@ pub(super) fn render_blocks(
                 if mode == ExportMode::AnswerKeyInline {
                     if let Some(ans_list) = answers_by_qid.get(q.id.as_str()) {
                         for ans in ans_list {
-                            body_latex.push_str(&render_answer_block(ans, Some(qnum)));
+                            body_latex.push_str(&render_answer_block(
+                                ans,
+                                Some(qnum),
+                                parts_on_new_line,
+                            ));
                         }
                     }
                 }
@@ -250,7 +261,7 @@ pub(super) fn render_blocks(
                     // Linked answers are already rendered under their QuestionBlock;
                     // render unlinked answers in-place.
                     if a.question_id.is_none() {
-                        body_latex.push_str(&render_answer_block(a, None));
+                        body_latex.push_str(&render_answer_block(a, None, parts_on_new_line));
                     }
                 }
                 ExportMode::AnswerKeyAppendix => {
@@ -392,38 +403,4 @@ fn render_workspace(ws: &WorkspaceConfig, field_name: &str, enable_forms: bool) 
             s
         }
     }
-}
-
-fn render_answer_block(a: &AnswerBlock, qnum: Option<usize>) -> String {
-    let heading = match qnum {
-        Some(n) => format!("Solution {n}"),
-        None => "Solution".to_string(),
-    };
-    let mut out = format!("\n% @dmw:block_start id={} type=answer\n", a.id);
-    if a.page_break_before {
-        out.push_str("\\clearpage\n");
-    }
-    out.push_str(&format!("\\begin{{dmwanswerbox}}{{{heading}}}\n"));
-    out.push_str(&format!(
-        "\\textbf{{Final Answer:}} {}\n",
-        escape_latex_math_aware(&a.final_answer)
-    ));
-    if !a.steps.is_empty() {
-        out.push_str("\\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=4pt]\n");
-        for step in &a.steps {
-            out.push_str(&format!("  \\item {}\n", escape_latex_math_aware(step)));
-        }
-        out.push_str("\\end{enumerate}\n");
-    }
-    if let Some(notes) = &a.notes {
-        if !notes.trim().is_empty() {
-            out.push_str(&format!(
-                "\\vspace{{2pt}}{{\\small\\color{{dmwMuted}}\\textit{{Note: {}}}}}\n",
-                escape_latex_math_aware(notes)
-            ));
-        }
-    }
-    out.push_str("\\end{dmwanswerbox}\n");
-    out.push_str(&format!("% @dmw:block_end id={}\n", a.id));
-    out
 }

@@ -331,6 +331,46 @@ fn student_header_fields_can_be_toggled_and_customized() {
 }
 
 #[test]
+fn answer_parts_new_line_toggles_independently_for_educator_and_answers_pdfs() {
+    let mut doc = sample_doc();
+    if let Block::Answer(ref mut a) = doc.blocks[2] {
+        a.final_answer = "(a) Pure substance; (b) Mixture; (c) $f(a) + f(b)$".to_string();
+    }
+
+    // Default (both false): renders inline on one line
+    let default_inline = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+    assert!(default_inline
+        .contains(r"\textbf{Final Answer:} (a) Pure substance; (b) Mixture; (c) $f(a) + f(b)$"));
+    let default_answers =
+        render_worksheet_latex(&doc, ExportMode::AnswerKeyAppendix, None).unwrap();
+    assert!(default_answers
+        .contains(r"\textbf{Final Answer:} (a) Pure substance; (b) Mixture; (c) $f(a) + f(b)$"));
+
+    // Enable only for Educator PDF
+    doc.layout.answer_parts_new_line_educator = true;
+    doc.layout.answer_parts_new_line_answers = false;
+    let educator_on = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+    assert!(educator_on.contains(
+        "\\textbf{Final Answer:}\\\\\n(a) Pure substance\\\\\n(b) Mixture\\\\\n(c) $f(a) + f(b)$\n"
+    ));
+    let answers_still_off =
+        render_worksheet_latex(&doc, ExportMode::AnswerKeyAppendix, None).unwrap();
+    assert!(answers_still_off
+        .contains(r"\textbf{Final Answer:} (a) Pure substance; (b) Mixture; (c) $f(a) + f(b)$"));
+
+    // Enable only for Answers PDF
+    doc.layout.answer_parts_new_line_educator = false;
+    doc.layout.answer_parts_new_line_answers = true;
+    let educator_off = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+    assert!(educator_off
+        .contains(r"\textbf{Final Answer:} (a) Pure substance; (b) Mixture; (c) $f(a) + f(b)$"));
+    let answers_on = render_worksheet_latex(&doc, ExportMode::AnswerKeyAppendix, None).unwrap();
+    assert!(answers_on.contains(
+        "\\textbf{Final Answer:}\\\\\n(a) Pure substance\\\\\n(b) Mixture\\\\\n(c) $f(a) + f(b)$\n"
+    ));
+}
+
+#[test]
 fn page_break_before_omits_clearpage_when_false() {
     let doc = sample_doc();
     let student_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();

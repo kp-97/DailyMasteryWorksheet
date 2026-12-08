@@ -118,6 +118,10 @@ pub struct LayoutConfig {
     pub page_number_alignment: Alignment,
     #[serde(default = "default_student_header_fields")]
     pub student_header_fields: Vec<StudentHeaderField>,
+    #[serde(default)]
+    pub answer_parts_new_line_educator: bool,
+    #[serde(default)]
+    pub answer_parts_new_line_answers: bool,
 }
 
 impl Default for LayoutConfig {
@@ -132,6 +136,8 @@ impl Default for LayoutConfig {
             print_grayscale_safe: true,
             page_number_alignment: default_page_number_alignment(),
             student_header_fields: default_student_header_fields(),
+            answer_parts_new_line_educator: false,
+            answer_parts_new_line_answers: false,
         }
     }
 }
