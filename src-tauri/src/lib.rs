@@ -1,4 +1,5 @@
-use std::io::{Cursor, Write as _};
+use std::io::{Cursor, Read as _, Write as _};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -46,7 +47,12 @@ pub struct McpConfigInfo {
 
 #[derive(Debug, Serialize)]
 pub struct McpServerStatus {
+    /// Master persisted switch controlling BOTH stdio and HTTP MCP access.
+    pub mcp_enabled: bool,
+    /// True if the local HTTP MCP endpoint is currently running (managed or external).
     pub running: bool,
+    /// True if an external HTTP MCP server is already responding on `port`.
+    pub external_http: bool,
     pub binary_found: bool,
     pub binary_path: String,
     pub endpoint_url: Option<String>,
@@ -56,6 +62,26 @@ pub struct McpServerStatus {
 }
 
 const DEFAULT_MCP_HTTP_PORT: u16 = 3847;
+
+fn check_http_health(port: u16) -> bool {
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(400)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(400)));
+    let req =
+        format!("GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 256];
+    let Ok(n) = stream.read(&mut buf) else {
+        return false;
+    };
+    let resp = String::from_utf8_lossy(&buf[..n]);
+    resp.contains("200 OK") && resp.contains("dmw-mcp")
+}
 
 struct RunningMcpServer {
     child: Child,
@@ -75,6 +101,7 @@ impl McpServerState {
     }
 
     fn status_from_guard(guard: &mut Option<RunningMcpServer>) -> McpServerStatus {
+        let mcp_enabled = load_settings().mcp_enabled;
         let binary_path_buf = resolve_mcp_binary_path();
         let binary_found = binary_path_buf.is_file();
         let binary_path = binary_path_buf.to_string_lossy().to_string();
@@ -91,7 +118,9 @@ impl McpServerState {
 
         if let Some(srv) = guard.as_ref() {
             McpServerStatus {
+                mcp_enabled,
                 running: true,
+                external_http: false,
                 binary_found,
                 binary_path,
                 endpoint_url: Some(format!("http://127.0.0.1:{}/mcp", srv.port)),
@@ -100,12 +129,23 @@ impl McpServerState {
                 port: srv.port,
             }
         } else {
+            let external_http = check_http_health(DEFAULT_MCP_HTTP_PORT);
             McpServerStatus {
-                running: false,
+                mcp_enabled,
+                running: external_http,
+                external_http,
                 binary_found,
                 binary_path,
-                endpoint_url: None,
-                health_url: None,
+                endpoint_url: if external_http {
+                    Some(format!("http://127.0.0.1:{DEFAULT_MCP_HTTP_PORT}/mcp"))
+                } else {
+                    None
+                },
+                health_url: if external_http {
+                    Some(format!("http://127.0.0.1:{DEFAULT_MCP_HTTP_PORT}/health"))
+                } else {
+                    None
+                },
                 token: None,
                 port: DEFAULT_MCP_HTTP_PORT,
             }
@@ -448,12 +488,19 @@ fn start_mcp_server(
     state: tauri::State<'_, McpServerState>,
     port: Option<u16>,
 ) -> Result<McpServerStatus, String> {
+    // Persist master MCP access enabled = true (allows both stdio and HTTP)
+    let mut settings = load_settings();
+    if !settings.mcp_enabled {
+        settings.mcp_enabled = true;
+        save_settings(&settings).map_err(|e| format!("Failed to save MCP setting: {e}"))?;
+    }
+
     let mut guard = state
         .0
         .lock()
         .map_err(|_| "MCP server state lock poisoned".to_string())?;
 
-    // If already running, return current status
+    // If HTTP server is already running (managed or external), return synced status
     let current = McpServerState::status_from_guard(&mut guard);
     if current.running {
         return Ok(current);
@@ -461,10 +508,8 @@ fn start_mcp_server(
 
     let binary_path = resolve_mcp_binary_path();
     if !binary_path.is_file() {
-        return Err(format!(
-            "dmw-mcp binary not found at '{}'. In dev mode, run `cargo build --release -p dmw-mcp` first.",
-            binary_path.display()
-        ));
+        // stdio is enabled in settings, return status so UI reflects binary missing cleanly
+        return Ok(McpServerState::status_from_guard(&mut guard));
     }
 
     let port = port.unwrap_or(DEFAULT_MCP_HTTP_PORT);
@@ -513,12 +558,34 @@ fn start_mcp_server(
 
 #[tauri::command]
 fn stop_mcp_server(state: tauri::State<'_, McpServerState>) -> Result<McpServerStatus, String> {
+    // Persist master MCP access enabled = false (blocks BOTH stdio and HTTP)
+    let mut settings = load_settings();
+    if settings.mcp_enabled {
+        settings.mcp_enabled = false;
+        save_settings(&settings).map_err(|e| format!("Failed to save MCP setting: {e}"))?;
+    }
+
     let mut guard = state
         .0
         .lock()
         .map_err(|_| "MCP server state lock poisoned".to_string())?;
     McpServerState::stop_locked(&mut guard);
     Ok(McpServerState::status_from_guard(&mut guard))
+}
+
+#[tauri::command]
+fn test_mcp_connection_cmd(state: tauri::State<'_, McpServerState>) -> Result<bool, String> {
+    let port = {
+        let guard = state
+            .0
+            .lock()
+            .map_err(|_| "MCP server state lock poisoned".to_string())?;
+        guard
+            .as_ref()
+            .map(|s| s.port)
+            .unwrap_or(DEFAULT_MCP_HTTP_PORT)
+    };
+    Ok(check_http_health(port))
 }
 
 #[tauri::command]
@@ -932,6 +999,7 @@ pub fn run() {
             get_mcp_server_status,
             start_mcp_server,
             stop_mcp_server,
+            test_mcp_connection_cmd,
             list_worksheets,
             get_worksheet,
             create_worksheet,
@@ -968,7 +1036,6 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read as _;
 
     fn sample_doc() -> WorksheetDocument {
         WorksheetDocument::new(

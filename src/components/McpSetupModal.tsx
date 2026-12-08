@@ -16,6 +16,7 @@ import {
   getMcpServerStatus,
   startMcpServer,
   stopMcpServer,
+  testMcpConnectionCmd,
 } from "../lib/api";
 import type { McpConfigInfo, McpServerStatus } from "../types/worksheet";
 
@@ -27,9 +28,14 @@ type ClientTab = "claude" | "cursor" | "generic";
 interface McpSetupModalProps {
   open: boolean;
   onClose: () => void;
+  onStatusChange?: (status: McpServerStatus) => void;
 }
 
-export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
+export function McpSetupModal({
+  open,
+  onClose,
+  onStatusChange,
+}: McpSetupModalProps) {
   const [info, setInfo] = useState<McpConfigInfo | null>(null);
   const [status, setStatus] = useState<McpServerStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -52,6 +58,7 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
         if (!active) return;
         setInfo(cfg);
         setStatus(srv);
+        onStatusChange?.(srv);
       })
       .catch((err) => {
         if (!active) return;
@@ -62,10 +69,25 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
       .finally(() => {
         if (active) setLoading(false);
       });
+
+    // Poll every 3s while modal is open so status stays synced with real process/port state
+    const interval = window.setInterval(() => {
+      void getMcpServerStatus()
+        .then((srv) => {
+          if (!active) return;
+          setStatus(srv);
+          onStatusChange?.(srv);
+        })
+        .catch(() => {
+          // Ignore transient polling failures
+        });
+    }, 3000);
+
     return () => {
       active = false;
+      window.clearInterval(interval);
     };
-  }, [open]);
+  }, [open, onStatusChange]);
 
   const httpConfigJson = useMemo(() => {
     const url = status?.endpoint_url ?? "http://127.0.0.1:3847/mcp";
@@ -106,13 +128,14 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
     setError(null);
     setHealthState("idle");
     try {
-      const next = status.running
+      const next = status.mcp_enabled
         ? await stopMcpServer()
         : await startMcpServer();
       setStatus(next);
+      onStatusChange?.(next);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to toggle MCP server."
+        err instanceof Error ? err.message : "Failed to toggle MCP access."
       );
     } finally {
       setToggling(false);
@@ -120,15 +143,10 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
   }
 
   async function handleTestConnection() {
-    if (!status?.health_url) return;
     setHealthState("checking");
     try {
-      const res = await fetch(status.health_url);
-      if (res.ok) {
-        setHealthState("ok");
-      } else {
-        setHealthState("fail");
-      }
+      const ok = await testMcpConnectionCmd();
+      setHealthState(ok ? "ok" : "fail");
     } catch {
       setHealthState("fail");
     }
@@ -170,34 +188,42 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
             </div>
           ) : (
             <>
-              {/* On/Off Server Control Card */}
+              {/* On/Off Master AI Agent Access Control Card */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <span
                       className={`inline-flex h-2.5 w-2.5 rounded-full ${
-                        status.running
+                        status.mcp_enabled
                           ? "bg-emerald-500 ring-4 ring-emerald-500/20"
                           : "bg-slate-300"
                       }`}
                     />
                     <div>
                       <div className="flex items-center gap-2 font-semibold text-slate-900">
-                        <span>Local MCP Server</span>
+                        <span>AI Agent Access (MCP)</span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            status.running
+                            status.mcp_enabled
                               ? "bg-emerald-100 text-emerald-800"
                               : "bg-slate-200 text-slate-600"
                           }`}
                         >
-                          {status.running ? "Running" : "Off"}
+                          {status.mcp_enabled
+                            ? status.running
+                              ? status.external_http
+                                ? "On · External HTTP"
+                                : "On · HTTP + stdio"
+                              : "On · stdio Ready"
+                            : "Off"}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        {status.running
-                          ? `Listening locally on 127.0.0.1:${status.port} (stops automatically when app closes).`
-                          : "Turn on to connect HTTP-capable AI agents (Cursor, Antigravity, custom clients)."}
+                        {status.mcp_enabled
+                          ? status.running
+                            ? `Active for both stdio agents and Local HTTP (127.0.0.1:${status.port}).`
+                            : "Active for stdio agents (Claude Desktop, Antigravity). Local HTTP server starts when toggled On."
+                          : "Paused — both stdio and Local HTTP agent tool/resource calls are blocked until turned On."}
                       </p>
                     </div>
                   </div>
@@ -205,11 +231,11 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={status.running}
-                    disabled={toggling || !status.binary_found}
+                    aria-checked={status.mcp_enabled}
+                    disabled={toggling}
                     onClick={() => void handleToggleServer()}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      status.running
+                      status.mcp_enabled
                         ? "bg-rose-600 text-white hover:bg-rose-700"
                         : "bg-slate-900 text-white hover:bg-slate-800"
                     }`}
@@ -219,7 +245,7 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
                     ) : (
                       <Power className="h-3.5 w-3.5" />
                     )}
-                    {status.running ? "Turn Off" : "Turn On"}
+                    {status.mcp_enabled ? "Turn Off" : "Turn On"}
                   </button>
                 </div>
 
@@ -243,7 +269,7 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
                   </div>
                 )}
 
-                {status.running && status.endpoint_url && status.token && (
+                {status.running && status.endpoint_url && (
                   <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div>
@@ -275,23 +301,31 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                           Bearer Token
                         </div>
-                        <div className="mt-1 flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-800">
-                          <span className="truncate flex-1">{status.token}</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void copyText(status.token!, "token")
-                            }
-                            className="shrink-0 rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                            title="Copy bearer token"
-                          >
-                            {copiedKey === "token" ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                        </div>
+                        {status.token ? (
+                          <div className="mt-1 flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-800">
+                            <span className="truncate flex-1">
+                              {status.token}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyText(status.token!, "token")
+                              }
+                              className="shrink-0 rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                              title="Copy bearer token"
+                            >
+                              {copiedKey === "token" ? (
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="mt-1 rounded border border-slate-200 bg-slate-100/70 px-2 py-1 text-[11px] text-slate-500">
+                            Managed by external process
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -372,9 +406,9 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
                       </li>
                       <li>
                         Paste the <strong>stdio</strong> config below into that
-                        file and save. *(Claude Desktop launches{" "}
+                        file and save. (Claude Desktop launches{" "}
                         <code className="font-mono text-[10px]">dmw-mcp</code>{" "}
-                        automatically—no need to keep the HTTP toggle on.)*
+                        automatically while AI Agent Access is On.)
                       </li>
                       <li>
                         <strong>Quit and reopen Claude Desktop</strong>. You will
@@ -420,7 +454,7 @@ export function McpSetupModal({ open, onClose }: McpSetupModalProps) {
                   <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3.5">
                     <ol className="list-decimal space-y-1.5 pl-4 text-slate-600">
                       <li>
-                        Turn the <strong>Local MCP Server</strong> toggle{" "}
+                        Turn the <strong>AI Agent Access (MCP)</strong> toggle{" "}
                         <strong>On</strong> above (or use the{" "}
                         <code className="font-mono text-[10px]">stdio</code> tab
                         if you prefer Cursor to spawn it automatically).

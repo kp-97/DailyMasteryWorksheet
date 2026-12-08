@@ -224,6 +224,16 @@ impl McpServer {
         Self { repo }
     }
 
+    fn is_mcp_enabled(&self) -> bool {
+        let path = self
+            .repo
+            .db_path()
+            .parent()
+            .map(|dir| dir.join("settings.json"))
+            .unwrap_or_else(dmw_core::settings::settings_path);
+        dmw_core::settings::load_settings_from(&path).mcp_enabled
+    }
+
     /// Runs the newline-delimited JSON-RPC 2.0 loop over `reader` and `writer`.
     pub fn run_stdio<R: BufRead, W: Write>(&self, reader: R, mut writer: W) -> std::io::Result<()> {
         for line_res in reader.lines() {
@@ -287,7 +297,21 @@ impl McpServer {
                 id,
                 json!({ "tools": tool_definitions() }),
             )),
-            "tools/call" => Some(self.handle_tools_call(id, req.params)),
+            "tools/call" => {
+                if !self.is_mcp_enabled() {
+                    return Some(JsonRpcResponse::ok(
+                        id,
+                        json!({
+                            "content": [{
+                                "type": "text",
+                                "text": "AI Agent (MCP) access is currently turned Off in DailyMasteryWorksheet. Turn it On under 'Connect AI Agent (MCP)' to allow agent access."
+                            }],
+                            "isError": true
+                        }),
+                    ));
+                }
+                Some(self.handle_tools_call(id, req.params))
+            }
             "resources/list" => Some(self.handle_resources_list(id)),
             "resources/templates/list" => Some(JsonRpcResponse::ok(
                 id,
@@ -308,7 +332,17 @@ impl McpServer {
                     ]
                 }),
             )),
-            "resources/read" => Some(self.handle_resources_read(id, req.params)),
+            "resources/read" => {
+                if !self.is_mcp_enabled() {
+                    return Some(JsonRpcResponse::err(
+                        id,
+                        ERR_INTERNAL,
+                        "AI Agent (MCP) access is currently turned Off in DailyMasteryWorksheet.",
+                        None,
+                    ));
+                }
+                Some(self.handle_resources_read(id, req.params))
+            }
             "prompts/list" => Some(JsonRpcResponse::ok(
                 id,
                 json!({ "prompts": prompt_definitions() }),
@@ -1552,5 +1586,73 @@ mod tests {
             }),
         );
         assert_eq!(unknown_prompt["error"]["code"], json!(ERR_INVALID_PARAMS));
+    }
+
+    #[test]
+    fn mcp_kill_switch_blocks_tools_and_resources_when_disabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = WorksheetRepository::open(dir.path().join("worksheets.db")).unwrap();
+        let server = McpServer::new(repo);
+        let settings_file = dir.path().join("settings.json");
+
+        // Disable MCP in settings.json
+        dmw_core::settings::save_settings_to(
+            &settings_file,
+            &dmw_core::settings::AppSettings {
+                mcp_enabled: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let blocked_tool = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": { "name": "list_worksheets", "arguments": {} }
+            }),
+        );
+        assert_eq!(blocked_tool["result"]["isError"], json!(true));
+        assert!(blocked_tool["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("turned Off"));
+
+        let blocked_res = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 11,
+                "method": "resources/read",
+                "params": { "uri": "worksheet://list" }
+            }),
+        );
+        assert!(blocked_res["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("turned Off"));
+
+        // Re-enable MCP
+        dmw_core::settings::save_settings_to(
+            &settings_file,
+            &dmw_core::settings::AppSettings {
+                mcp_enabled: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let allowed_tool = send(
+            &server,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 12,
+                "method": "tools/call",
+                "params": { "name": "list_worksheets", "arguments": {} }
+            }),
+        );
+        assert_ne!(allowed_tool["result"]["isError"], json!(true));
     }
 }

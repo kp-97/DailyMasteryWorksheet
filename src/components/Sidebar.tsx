@@ -31,6 +31,7 @@ import type { Folder, WorksheetSummary } from "../types/worksheet";
 
 interface SidebarProps {
   onOpenMcpModal: () => void;
+  mcpEnabled?: boolean;
 }
 
 interface ContextMenuState {
@@ -43,7 +44,7 @@ type DragItem =
   | { kind: "worksheet"; id: string }
   | { kind: "folder"; id: string };
 
-export function Sidebar({ onOpenMcpModal }: SidebarProps) {
+export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
   const summaries = useWorksheetStore((s) => s.summaries);
   const folders = useWorksheetStore((s) => s.folders);
   const activeId = useWorksheetStore((s) => s.activeDoc?.id ?? null);
@@ -970,10 +971,18 @@ export function Sidebar({ onOpenMcpModal }: SidebarProps) {
         <button
           type="button"
           onClick={onOpenMcpModal}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
+          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
         >
-          <Bot className="h-4 w-4 text-slate-600" />
-          Connect AI Agent (MCP)
+          <span className="inline-flex items-center gap-2">
+            <Bot className="h-4 w-4 text-slate-600" />
+            Connect AI Agent (MCP)
+          </span>
+          <span
+            title={mcpEnabled ? "AI Agent access is On" : "AI Agent access is Off"}
+            className={`inline-flex h-2 w-2 rounded-full ${
+              mcpEnabled ? "bg-emerald-500" : "bg-slate-300"
+            }`}
+          />
         </button>
       </div>
 

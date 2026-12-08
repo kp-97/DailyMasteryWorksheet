@@ -17,13 +17,30 @@ pub enum EnginePreference {
     LuaLaTeX,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// Persistent desktop application settings stored at `<app_data_dir>/settings.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppSettings {
     #[serde(default)]
     pub engine_preference: EnginePreference,
     #[serde(default)]
     pub custom_engine_path: Option<String>,
+    /// Master toggle controlling whether AI agents (both stdio and HTTP MCP) are permitted.
+    #[serde(default = "default_true")]
+    pub mcp_enabled: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            engine_preference: EnginePreference::Auto,
+            custom_engine_path: None,
+            mcp_enabled: true,
+        }
+    }
 }
 
 impl AppSettings {
@@ -39,6 +56,7 @@ impl AppSettings {
         Self {
             engine_preference: self.engine_preference,
             custom_engine_path,
+            mcp_enabled: self.mcp_enabled,
         }
     }
 }
@@ -124,6 +142,7 @@ mod tests {
         let input = AppSettings {
             engine_preference: EnginePreference::XeLaTeX,
             custom_engine_path: Some("  /usr/local/bin/xelatex  ".to_string()),
+            mcp_enabled: false,
         };
 
         save_settings_to(&path, &input).expect("save settings");
@@ -134,6 +153,7 @@ mod tests {
             loaded.custom_engine_path.as_deref(),
             Some("/usr/local/bin/xelatex")
         );
+        assert!(!loaded.mcp_enabled);
     }
 
     #[test]
@@ -144,6 +164,7 @@ mod tests {
         let input = AppSettings {
             engine_preference: EnginePreference::LuaLaTeX,
             custom_engine_path: Some("   ".to_string()),
+            mcp_enabled: true,
         };
 
         save_settings_to(&path, &input).expect("save settings");
