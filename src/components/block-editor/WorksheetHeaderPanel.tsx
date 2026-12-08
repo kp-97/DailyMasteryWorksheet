@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Settings2 } from "lucide-react";
-import type { PaperSize, WorksheetDocument } from "../../types/worksheet";
+import type { Alignment, PaperSize, WorksheetDocument } from "../../types/worksheet";
 
 interface WorksheetHeaderPanelProps {
   activeDoc: WorksheetDocument;
@@ -13,6 +13,8 @@ export function WorksheetHeaderPanel({
 }: WorksheetHeaderPanelProps) {
   const [headerExpanded, setHeaderExpanded] = useState(true);
   const [headerFooterExpanded, setHeaderFooterExpanded] = useState(false);
+  const pageNumberAlignment: Alignment =
+    activeDoc.layout.page_number_alignment ?? "right";
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
@@ -256,7 +258,8 @@ export function WorksheetHeaderPanel({
                   activeDoc.metadata.header_right ||
                   activeDoc.metadata.footer_left ||
                   activeDoc.metadata.footer_center ||
-                  activeDoc.metadata.footer_right) && (
+                  activeDoc.metadata.footer_right ||
+                  pageNumberAlignment !== "right") && (
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
                     Custom
                   </span>
@@ -268,7 +271,52 @@ export function WorksheetHeaderPanel({
             </button>
 
             {headerFooterExpanded && (
-              <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="mt-2.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50/70 px-2.5 py-2">
+                  <span className="text-[11px] font-medium text-slate-600">
+                    Page Number Alignment (Footer)
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Footer page number alignment"
+                    className="inline-flex rounded-md border border-slate-200 bg-white p-0.5"
+                  >
+                    {(
+                      [
+                        { value: "left", label: "Left" },
+                        { value: "center", label: "Center" },
+                        { value: "right", label: "Right" },
+                      ] as const
+                    ).map((option) => {
+                      const active = pageNumberAlignment === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            updateActiveDoc((doc) => ({
+                              ...doc,
+                              layout: {
+                                ...doc.layout,
+                                page_number_alignment: option.value,
+                              },
+                            }))
+                          }
+                          className={`rounded px-2.5 py-0.5 text-[11px] font-medium transition ${
+                            active
+                              ? "bg-slate-900 text-white"
+                              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-[11px] font-medium text-slate-600">
                     Header Left
@@ -348,7 +396,11 @@ export function WorksheetHeaderPanel({
                         },
                       }))
                     }
-                    placeholder="Default: subject"
+                    placeholder={
+                      pageNumberAlignment === "left"
+                        ? "Default: Page X of Y"
+                        : "Default: subject"
+                    }
                     className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
                   />
                 </label>
@@ -369,7 +421,11 @@ export function WorksheetHeaderPanel({
                         },
                       }))
                     }
-                    placeholder="Default: blank"
+                    placeholder={
+                      pageNumberAlignment === "center"
+                        ? "Default: Page X of Y"
+                        : "Default: blank"
+                    }
                     className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
                   />
                 </label>
@@ -390,10 +446,17 @@ export function WorksheetHeaderPanel({
                         },
                       }))
                     }
-                    placeholder="Default: Page X of Y"
+                    placeholder={
+                      pageNumberAlignment === "right"
+                        ? "Default: Page X of Y"
+                        : pageNumberAlignment === "left"
+                          ? "Default: subject"
+                          : "Default: blank"
+                    }
                     className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
                   />
                 </label>
+                </div>
               </div>
             )}
           </div>

@@ -41,6 +41,7 @@ export interface LayoutConfig {
   accent_color: string;
   interactive_forms: boolean;
   print_grayscale_safe: boolean;
+  page_number_alignment?: Alignment;
 }
 
 export interface SectionBlock {

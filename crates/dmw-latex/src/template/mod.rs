@@ -1,6 +1,6 @@
 mod blocks;
 
-use dmw_core::schema::{ExportMode, PaperSize, WorksheetDocument};
+use dmw_core::schema::{Alignment, ExportMode, PaperSize, WorksheetDocument};
 use minijinja::{context, Environment};
 use thiserror::Error;
 
@@ -85,27 +85,44 @@ pub fn render_worksheet_latex(
         .filter(|s| !s.trim().is_empty())
         .map(escape_latex_math_aware)
         .unwrap_or_else(|| mode_label.to_string());
-    let footer_left = doc
+    const PAGE_NUMBER_TEX: &str = r"Page \thepage\ of \pageref{LastPage}";
+    let subject_fallback = escape_latex_math_aware(&doc.metadata.subject);
+    let custom_footer_left = doc
         .metadata
         .footer_left
         .as_deref()
         .filter(|s| !s.trim().is_empty())
-        .map(escape_latex_math_aware)
-        .unwrap_or_else(|| escape_latex_math_aware(&doc.metadata.subject));
-    let footer_center = doc
+        .map(escape_latex_math_aware);
+    let custom_footer_center = doc
         .metadata
         .footer_center
         .as_deref()
         .filter(|s| !s.trim().is_empty())
-        .map(escape_latex_math_aware)
-        .unwrap_or_default();
-    let footer_right = doc
+        .map(escape_latex_math_aware);
+    let custom_footer_right = doc
         .metadata
         .footer_right
         .as_deref()
         .filter(|s| !s.trim().is_empty())
-        .map(escape_latex_math_aware)
-        .unwrap_or_else(|| r"Page \thepage\ of \pageref{LastPage}".to_string());
+        .map(escape_latex_math_aware);
+
+    let (footer_left, footer_center, footer_right) = match doc.layout.page_number_alignment {
+        Alignment::Left => (
+            custom_footer_left.unwrap_or_else(|| PAGE_NUMBER_TEX.to_string()),
+            custom_footer_center.unwrap_or_default(),
+            custom_footer_right.unwrap_or(subject_fallback),
+        ),
+        Alignment::Center => (
+            custom_footer_left.unwrap_or(subject_fallback),
+            custom_footer_center.unwrap_or_else(|| PAGE_NUMBER_TEX.to_string()),
+            custom_footer_right.unwrap_or_default(),
+        ),
+        Alignment::Right => (
+            custom_footer_left.unwrap_or(subject_fallback),
+            custom_footer_center.unwrap_or_default(),
+            custom_footer_right.unwrap_or_else(|| PAGE_NUMBER_TEX.to_string()),
+        ),
+    };
 
     let title_tex = if doc.metadata.title.trim().is_empty() {
         None

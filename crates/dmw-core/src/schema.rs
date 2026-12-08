@@ -86,6 +86,8 @@ pub struct LayoutConfig {
     pub interactive_forms: bool,
     #[serde(default = "default_true")]
     pub print_grayscale_safe: bool,
+    #[serde(default = "default_page_number_alignment")]
+    pub page_number_alignment: Alignment,
 }
 
 impl Default for LayoutConfig {
@@ -98,8 +100,13 @@ impl Default for LayoutConfig {
             accent_color: default_accent_color(),
             interactive_forms: true,
             print_grayscale_safe: true,
+            page_number_alignment: default_page_number_alignment(),
         }
     }
+}
+
+fn default_page_number_alignment() -> Alignment {
+    Alignment::Right
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Default)]
