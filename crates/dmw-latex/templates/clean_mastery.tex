@@ -104,32 +104,8 @@
 \end{flushleft}
 {% endif %}
 
-{% if show_student_header and is_student_mode %}
-\vspace{4pt}
-\noindent
-\begin{tabular}{@{}l@{\hspace{6pt}}l@{\hspace{16pt}}l@{\hspace{6pt}}l@{\hspace{16pt}}l@{\hspace{6pt}}l@{}}
-\textbf{Name:} &
-{% if enable_forms %}
-\underline{\TextField[name=student_name,width=5.4cm,height=0.48cm,borderwidth=0,charsize=10pt]{}}
-{% else %}
-\rule{5.4cm}{0.5pt}
-{% endif %}
-&
-\textbf{Date:} &
-{% if enable_forms %}
-\underline{\TextField[name=student_date,width=2.8cm,height=0.48cm,borderwidth=0,charsize=10pt]{}}
-{% else %}
-\rule{2.8cm}{0.5pt}
-{% endif %}
-&
-\textbf{Class:} &
-{% if enable_forms %}
-\underline{\TextField[name=student_class,width=2.6cm,height=0.48cm,borderwidth=0,charsize=10pt]{}}
-{% else %}
-\rule{2.6cm}{0.5pt}
-{% endif %}
-\end{tabular}
-\vspace{4pt}
+{% if student_header_latex %}
+{{ student_header_latex }}
 {% endif %}
 
 {% if not is_answers_only_mode %}

@@ -1,10 +1,10 @@
 mod blocks;
 
-use dmw_core::schema::{Alignment, ExportMode, PaperSize, WorksheetDocument};
+use dmw_core::schema::{Alignment, ExportMode, PaperSize, StudentHeaderField, WorksheetDocument};
 use minijinja::{context, Environment};
 use thiserror::Error;
 
-use crate::escape::escape_latex_math_aware;
+use crate::escape::{escape_latex_math_aware, sanitize_field_name};
 
 #[derive(Debug, Error)]
 pub enum TemplateError {
@@ -145,6 +145,12 @@ pub fn render_worksheet_latex(
     };
     let has_header_block = title_tex.is_some() || subtitle_tex.is_some() || meta_line.is_some();
 
+    let student_header_latex = if doc.metadata.show_student_header && is_student_mode {
+        render_student_header_fields(&doc.layout.student_header_fields, enable_forms)
+    } else {
+        None
+    };
+
     let mut env = Environment::new();
     env.add_template("clean_mastery", CLEAN_MASTERY_TEMPLATE)?;
     let tmpl = env.get_template("clean_mastery")?;
@@ -163,7 +169,7 @@ pub fn render_worksheet_latex(
         title => title_tex,
         subtitle => subtitle_tex,
         meta_line => meta_line,
-        show_student_header => doc.metadata.show_student_header,
+        student_header_latex => student_header_latex,
         is_student_mode => is_student_mode,
         is_answers_only_mode => is_answers_only_mode,
         enable_forms => enable_forms,
@@ -181,4 +187,59 @@ pub fn render_worksheet_latex(
     })?;
 
     Ok(rendered)
+}
+
+fn render_student_header_fields(
+    fields: &[StudentHeaderField],
+    enable_forms: bool,
+) -> Option<String> {
+    let active: Vec<&StudentHeaderField> = fields
+        .iter()
+        .filter(|f| f.enabled && !f.label.trim().is_empty())
+        .collect();
+    if active.is_empty() {
+        return None;
+    }
+
+    let mut out = String::from("\\vspace{4pt}\n");
+    for (row_idx, row) in active.chunks(3).enumerate() {
+        if row_idx > 0 {
+            out.push_str("\\vspace{6pt}\n");
+        }
+        let mut col_spec = String::from("@{}");
+        for i in 0..row.len() {
+            if i > 0 {
+                col_spec.push_str("@{\\hspace{16pt}}");
+            }
+            col_spec.push_str("l@{\\hspace{6pt}}l");
+        }
+        col_spec.push_str("@{}");
+
+        out.push_str("\\noindent\n");
+        out.push_str(&format!("\\begin{{tabular}}{{{col_spec}}}\n"));
+        for (i, field) in row.iter().enumerate() {
+            if i > 0 {
+                out.push_str(" &\n");
+            }
+            let width = match field.id.as_str() {
+                "name" => "5.4cm",
+                "date" => "2.8cm",
+                "class" => "2.6cm",
+                _ => "3.2cm",
+            };
+            let escaped_label = escape_latex_math_aware(field.label.trim());
+            let field_name = format!("student_{}", sanitize_field_name(&field.id));
+            let input_tex = if enable_forms {
+                format!(
+                    "\\underline{{\\TextField[name={field_name},width={width},height=0.48cm,borderwidth=0,charsize=10pt]{{}}}}"
+                )
+            } else {
+                format!("\\rule{{{width}}}{{0.5pt}}")
+            };
+            out.push_str(&format!("\\textbf{{{escaped_label}:}} & {input_tex}"));
+        }
+        out.push_str("\n\\end{tabular}\n");
+    }
+    out.push_str("\\vspace{4pt}\n");
+    Some(out)
 }

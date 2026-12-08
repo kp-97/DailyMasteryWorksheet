@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Settings2 } from "lucide-react";
 import type { Alignment, PaperSize, WorksheetDocument } from "../../types/worksheet";
+import { StudentHeaderFieldsEditor } from "./StudentHeaderFieldsEditor";
 
 interface WorksheetHeaderPanelProps {
   activeDoc: WorksheetDocument;
@@ -238,6 +239,18 @@ export function WorksheetHeaderPanel({
               <span>Grayscale-Safe Print</span>
             </label>
           </div>
+
+          {activeDoc.metadata.show_student_header && (
+            <StudentHeaderFieldsEditor
+              fields={activeDoc.layout.student_header_fields}
+              onChange={(student_header_fields) =>
+                updateActiveDoc((doc) => ({
+                  ...doc,
+                  layout: { ...doc.layout, student_header_fields },
+                }))
+              }
+            />
+          )}
 
           {/* Collapsible Header & Footer overrides */}
           <div className="border-t border-slate-100 pt-3">
