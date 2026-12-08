@@ -798,18 +798,21 @@ l.4 Solve $\\frca
         let auto_xe = discover_tex_engine_with_settings(&AppSettings {
             engine_preference: EnginePreference::Auto,
             custom_engine_path: Some(xelatex_bin.to_string_lossy().to_string()),
+            ..Default::default()
         });
         assert_eq!(auto_xe, Some((TeXEngine::XeLaTeX, xelatex_bin.clone())));
 
         let auto_lua = discover_tex_engine_with_settings(&AppSettings {
             engine_preference: EnginePreference::Auto,
             custom_engine_path: Some(lualatex_bin.to_string_lossy().to_string()),
+            ..Default::default()
         });
         assert_eq!(auto_lua, Some((TeXEngine::LuaLaTeX, lualatex_bin)));
 
         let auto_generic = discover_tex_engine_with_settings(&AppSettings {
             engine_preference: EnginePreference::Auto,
             custom_engine_path: Some(generic_bin.to_string_lossy().to_string()),
+            ..Default::default()
         });
         assert_eq!(
             auto_generic,
@@ -819,6 +822,7 @@ l.4 Solve $\\frca
         let forced_lua = discover_tex_engine_with_settings(&AppSettings {
             engine_preference: EnginePreference::LuaLaTeX,
             custom_engine_path: Some(generic_bin.to_string_lossy().to_string()),
+            ..Default::default()
         });
         assert_eq!(forced_lua, Some((TeXEngine::LuaLaTeX, generic_bin)));
     }

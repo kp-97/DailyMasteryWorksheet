@@ -18,7 +18,7 @@ import { StudentView } from "./components/StudentView";
 import { ExportModal } from "./components/ExportModal";
 import { McpSetupModal } from "./components/McpSetupModal";
 import { SettingsModal } from "./components/SettingsModal";
-import { getAppInfo } from "./lib/api";
+import { getAppInfo, getMcpServerStatus } from "./lib/api";
 import { checkForNewRelease, type ReleaseInfo } from "./lib/releases";
 import { useWorksheetStore } from "./store/useWorksheetStore";
 
@@ -37,6 +37,7 @@ export default function App() {
   const [lastCheckMessage, setLastCheckMessage] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
+  const [mcpEnabled, setMcpEnabled] = useState(true);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
 
   const init = useWorksheetStore((s) => s.init);
@@ -78,6 +79,11 @@ export default function App() {
       }
       if (active) {
         void init();
+      void getMcpServerStatus()
+        .then((srv) => {
+          if (active) setMcpEnabled(srv.mcp_enabled);
+        })
+        .catch(() => {});
         void runUpdateCheck(version, false);
       }
     }
@@ -229,7 +235,10 @@ export default function App() {
           <StudentView />
         ) : (
           <>
-            <Sidebar onOpenMcpModal={() => setMcpModalOpen(true)} />
+            <Sidebar
+              onOpenMcpModal={() => setMcpModalOpen(true)}
+              mcpEnabled={mcpEnabled}
+            />
             <BlockEditor />
             <PreviewPane />
           </>
@@ -245,6 +254,7 @@ export default function App() {
           <McpSetupModal
             open={mcpModalOpen}
             onClose={() => setMcpModalOpen(false)}
+            onStatusChange={(srv) => setMcpEnabled(srv.mcp_enabled)}
           />
         </>
       )}

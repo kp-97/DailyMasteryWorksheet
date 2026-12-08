@@ -12,6 +12,7 @@ export type EnginePreference = "auto" | "tectonic" | "xelatex" | "lualatex";
 export interface AppSettings {
   engine_preference: EnginePreference;
   custom_engine_path: string | null;
+  mcp_enabled?: boolean;
 }
 
 export interface WorksheetMetadata {
@@ -205,7 +206,9 @@ export interface McpConfigInfo {
 }
 
 export interface McpServerStatus {
+  mcp_enabled: boolean;
   running: boolean;
+  external_http: boolean;
   binary_found: boolean;
   binary_path: string;
   endpoint_url: string | null;

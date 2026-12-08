@@ -63,6 +63,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
   const [enginePreference, setEnginePreference] =
     useState<EnginePreference>("auto");
   const [customEnginePath, setCustomEnginePath] = useState("");
+  const [mcpEnabled, setMcpEnabled] = useState<boolean>(true);
   const [status, setStatus] = useState<EngineStatus | null>(storeEngineStatus);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -91,6 +92,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         if (cancelled) return;
         setEnginePreference(settings.engine_preference);
         setCustomEnginePath(settings.custom_engine_path ?? "");
+        setMcpEnabled(settings.mcp_enabled ?? true);
         setStatus(detected);
         setEngineStatus(detected);
       } catch (err) {
@@ -151,6 +153,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
       const updatedStatus = await saveAppSettings({
         engine_preference: enginePreference,
         custom_engine_path: trimmedPath.length > 0 ? trimmedPath : null,
+        mcp_enabled: mcpEnabled,
       });
       setStatus(updatedStatus);
       setEngineStatus(updatedStatus);
