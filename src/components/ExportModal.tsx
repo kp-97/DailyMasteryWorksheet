@@ -4,6 +4,7 @@ import {
   Download,
   FileArchive,
   FileCode2,
+  FileJson,
   FileText,
   FolderOutput,
   KeyRound,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   exportBothPdfsCmd,
+  exportDmwJsonCmd,
   exportWorksheetCmd,
   exportZipBundleCmd,
 } from "../lib/api";
@@ -204,6 +206,47 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
         kind: "success",
         text: `Saved source bundle to ${savedPath}`,
       });
+    } catch (err) {
+      setStatusMessage({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Export failed.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function runExportDmwJson() {
+    setBusyKey("dmw_json");
+    setStatusMessage(null);
+    const defaultFileName = `${slugify(doc.metadata.title)}.dmw.json`;
+
+    try {
+      if (isTauriRuntime()) {
+        const { save } = await import("@tauri-apps/plugin-dialog");
+        const selectedPath = await save({
+          defaultPath: defaultFileName,
+          filters: [
+            { name: "DailyMasteryWorksheet", extensions: ["dmw.json", "json"] },
+          ],
+        });
+
+        if (!selectedPath) {
+          return;
+        }
+
+        const savedPath = await exportDmwJsonCmd(doc, selectedPath);
+        setStatusMessage({
+          kind: "success",
+          text: `Saved portable worksheet to ${savedPath}`,
+        });
+      } else {
+        await exportDmwJsonCmd(doc, defaultFileName);
+        setStatusMessage({
+          kind: "success",
+          text: `Downloaded ${defaultFileName}`,
+        });
+      }
     } catch (err) {
       setStatusMessage({
         kind: "error",
@@ -484,6 +527,28 @@ export function ExportModal({ open, onClose }: ExportModalProps) {
               className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
             >
               {busyKey === "zip" ? "Archiving..." : "Export .zip"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3.5">
+            <div className="flex items-start gap-3">
+              <FileJson className="mt-0.5 h-4 w-4 shrink-0 text-slate-700" />
+              <div>
+                <div className="text-xs font-semibold text-slate-900">
+                  Portable Worksheet (.dmw.json)
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Editable canonical worksheet file for backups or sharing with colleagues.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() => void runExportDmwJson()}
+              className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+            >
+              {busyKey === "dmw_json" ? "Saving..." : "Export .dmw.json"}
             </button>
           </div>
 
