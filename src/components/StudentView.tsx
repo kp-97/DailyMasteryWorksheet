@@ -7,6 +7,7 @@ import {
   PenLine,
   RotateCcw,
 } from "lucide-react";
+import { resolveStudentHeaderFields } from "../lib/studentHeader";
 import { useWorksheetStore } from "../store/useWorksheetStore";
 import { MathText } from "./MathText";
 import {
@@ -25,18 +26,6 @@ import {
 
 type StudentViewMode = "interactive" | "pdf";
 
-interface StudentHeaderValues {
-  name: string;
-  date: string;
-  className: string;
-}
-
-const EMPTY_HEADER: StudentHeaderValues = {
-  name: "",
-  date: "",
-  className: "",
-};
-
 export function StudentView() {
   const activeDoc = useWorksheetStore((s) => s.activeDoc);
   const summaries = useWorksheetStore((s) => s.summaries);
@@ -45,8 +34,9 @@ export function StudentView() {
   const setExportMode = useWorksheetStore((s) => s.setExportMode);
 
   const [viewMode, setViewMode] = useState<StudentViewMode>("interactive");
-  const [studentHeader, setStudentHeader] =
-    useState<StudentHeaderValues>(EMPTY_HEADER);
+  const [studentHeader, setStudentHeader] = useState<Record<string, string>>(
+    {}
+  );
   const [responses, setResponses] = useState<Record<string, string>>({});
   const [revealedAnswers, setRevealedAnswers] = useState<
     Record<string, boolean>
@@ -55,7 +45,7 @@ export function StudentView() {
   // Reset per-worksheet interactive state when switching to a different worksheet
   const docId = activeDoc?.id ?? null;
   useEffect(() => {
-    setStudentHeader(EMPTY_HEADER);
+    setStudentHeader({});
     setResponses({});
     setRevealedAnswers({});
   }, [docId]);
@@ -82,15 +72,23 @@ export function StudentView() {
     [activeDoc]
   );
 
+  const enabledStudentHeaderFields = useMemo(
+    () =>
+      activeDoc
+        ? resolveStudentHeaderFields(
+            activeDoc.layout.student_header_fields
+          ).filter((f) => f.enabled && f.label.trim().length > 0)
+        : [],
+    [activeDoc]
+  );
+
   const hasAnyProgress =
-    studentHeader.name.trim().length > 0 ||
-    studentHeader.date.trim().length > 0 ||
-    studentHeader.className.trim().length > 0 ||
+    Object.values(studentHeader).some((v) => v.trim().length > 0) ||
     Object.values(responses).some((v) => v.trim().length > 0) ||
     Object.values(revealedAnswers).some(Boolean);
 
   function handleResetResponses() {
-    setStudentHeader(EMPTY_HEADER);
+    setStudentHeader({});
     setResponses({});
     setRevealedAnswers({});
   }
@@ -271,61 +269,38 @@ export function StudentView() {
                 )}
 
                 {/* Fillable Student Header */}
-                {activeDoc.metadata.show_student_header && (
-                  <div className="mt-6 grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-3">
-                    <label className="block">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                        Name
-                      </span>
-                      <input
-                        type="text"
-                        value={studentHeader.name}
-                        onChange={(e) =>
-                          setStudentHeader((prev) => ({
-                            ...prev,
-                            name: e.target.value,
-                          }))
-                        }
-                        placeholder="Your full name"
-                        className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                        Date
-                      </span>
-                      <input
-                        type="text"
-                        value={studentHeader.date}
-                        onChange={(e) =>
-                          setStudentHeader((prev) => ({
-                            ...prev,
-                            date: e.target.value,
-                          }))
-                        }
-                        placeholder="YYYY-MM-DD"
-                        className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-                      />
-                    </label>
-                    <label className="block">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                        Class
-                      </span>
-                      <input
-                        type="text"
-                        value={studentHeader.className}
-                        onChange={(e) =>
-                          setStudentHeader((prev) => ({
-                            ...prev,
-                            className: e.target.value,
-                          }))
-                        }
-                        placeholder="Class / Period"
-                        className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-                      />
-                    </label>
-                  </div>
-                )}
+                {activeDoc.metadata.show_student_header &&
+                  enabledStudentHeaderFields.length > 0 && (
+                    <div className="mt-6 grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 sm:grid-cols-3">
+                      {enabledStudentHeaderFields.map((field) => (
+                        <label key={field.id} className="block">
+                          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                            {field.label}
+                          </span>
+                          <input
+                            type="text"
+                            value={studentHeader[field.id] ?? ""}
+                            onChange={(e) =>
+                              setStudentHeader((prev) => ({
+                                ...prev,
+                                [field.id]: e.target.value,
+                              }))
+                            }
+                            placeholder={
+                              field.id === "name"
+                                ? "Your full name"
+                                : field.id === "date"
+                                  ? "YYYY-MM-DD"
+                                  : field.id === "class"
+                                    ? "Class / Period"
+                                    : field.label
+                            }
+                            className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
 
                 {/* Instructions */}
                 {activeDoc.metadata.instructions && (

@@ -33,6 +33,12 @@ export interface WorksheetMetadata {
   footer_right?: string | null;
 }
 
+export interface StudentHeaderField {
+  id: string;
+  label: string;
+  enabled: boolean;
+}
+
 export interface LayoutConfig {
   preset: LayoutPreset;
   paper_size: PaperSize;
@@ -42,6 +48,7 @@ export interface LayoutConfig {
   interactive_forms: boolean;
   print_grayscale_safe: boolean;
   page_number_alignment?: Alignment;
+  student_header_fields?: StudentHeaderField[];
 }
 
 export interface SectionBlock {

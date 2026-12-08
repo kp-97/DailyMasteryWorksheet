@@ -1,7 +1,7 @@
 use dmw_core::schema::{
     Alignment, AnswerBlock, Block, DefinitionBlock, DiagramBlock, DiagramKind, Difficulty,
-    ExplanationBlock, ExportMode, QuestionBlock, SectionBlock, WorksheetDocument,
-    WorksheetMetadata, WorkspaceConfig, WorkspaceKind,
+    ExplanationBlock, ExportMode, QuestionBlock, SectionBlock, StudentHeaderField,
+    WorksheetDocument, WorksheetMetadata, WorkspaceConfig, WorkspaceKind,
 };
 use dmw_latex::template::render_worksheet_latex;
 
@@ -278,6 +278,56 @@ fn page_break_before_emits_clearpage_for_non_section_blocks() {
     // AnswerKeyAppendix mode: Answer block emits \clearpage inside appendix
     let appendix_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyAppendix, None).unwrap();
     assert!(appendix_tex.contains("% @dmw:block_start id=a_1 type=answer\n\\clearpage\n"));
+}
+
+#[test]
+fn student_header_fields_can_be_toggled_and_customized() {
+    let mut doc = sample_doc();
+    doc.layout.student_header_fields = vec![
+        StudentHeaderField {
+            id: "name".to_string(),
+            label: "Name".to_string(),
+            enabled: true,
+        },
+        StudentHeaderField {
+            id: "date".to_string(),
+            label: "Date".to_string(),
+            enabled: false,
+        },
+        StudentHeaderField {
+            id: "class".to_string(),
+            label: "Class".to_string(),
+            enabled: false,
+        },
+        StudentHeaderField {
+            id: "student_id".to_string(),
+            label: "Student ID".to_string(),
+            enabled: true,
+        },
+        StudentHeaderField {
+            id: "teacher".to_string(),
+            label: "Teacher".to_string(),
+            enabled: false,
+        },
+    ];
+
+    let tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(tex.contains(r"\textbf{Name:}"));
+    assert!(tex.contains("name=student_name"));
+    assert!(!tex.contains(r"\textbf{Date:}"));
+    assert!(!tex.contains("name=student_date"));
+    assert!(!tex.contains(r"\textbf{Class:}"));
+    assert!(!tex.contains("name=student_class"));
+    assert!(tex.contains(r"\textbf{Student ID:}"));
+    assert!(tex.contains("name=student_student_id"));
+    assert!(!tex.contains(r"\textbf{Teacher:}"));
+
+    // Disabling all fields omits the student header tabular block completely
+    for f in &mut doc.layout.student_header_fields {
+        f.enabled = false;
+    }
+    let none_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+    assert!(!none_tex.contains(r"\begin{tabular}"));
 }
 
 #[test]

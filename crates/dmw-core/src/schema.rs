@@ -70,6 +70,34 @@ pub struct WorksheetMetadata {
     pub footer_right: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct StudentHeaderField {
+    pub id: String,
+    pub label: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+pub fn default_student_header_fields() -> Vec<StudentHeaderField> {
+    vec![
+        StudentHeaderField {
+            id: "name".to_string(),
+            label: "Name".to_string(),
+            enabled: true,
+        },
+        StudentHeaderField {
+            id: "date".to_string(),
+            label: "Date".to_string(),
+            enabled: true,
+        },
+        StudentHeaderField {
+            id: "class".to_string(),
+            label: "Class".to_string(),
+            enabled: true,
+        },
+    ]
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct LayoutConfig {
     #[serde(default)]
@@ -88,6 +116,8 @@ pub struct LayoutConfig {
     pub print_grayscale_safe: bool,
     #[serde(default = "default_page_number_alignment")]
     pub page_number_alignment: Alignment,
+    #[serde(default = "default_student_header_fields")]
+    pub student_header_fields: Vec<StudentHeaderField>,
 }
 
 impl Default for LayoutConfig {
@@ -101,6 +131,7 @@ impl Default for LayoutConfig {
             interactive_forms: true,
             print_grayscale_safe: true,
             page_number_alignment: default_page_number_alignment(),
+            student_header_fields: default_student_header_fields(),
         }
     }
 }
