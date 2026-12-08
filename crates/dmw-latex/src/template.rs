@@ -251,6 +251,9 @@ pub fn render_worksheet_latex(
                     "\n% @dmw:block_start id={} type=definition\n",
                     d.id
                 ));
+                if d.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
                 body_latex.push_str(&format!(
                     "\\begin{{dmwdefbox}}{{Definition: {}}}\n",
                     escape_latex_math_aware(&d.term)
@@ -284,6 +287,9 @@ pub fn render_worksheet_latex(
                     "\n% @dmw:block_start id={} type=explanation\n",
                     e.id
                 ));
+                if e.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
                 body_latex.push_str("\\needspace{4\\baselineskip}\n");
                 body_latex.push_str(&format!(
                     "\\subsection*{{{}}}\n",
@@ -319,6 +325,9 @@ pub fn render_worksheet_latex(
                 let use_form = enable_forms && q.fillable;
 
                 body_latex.push_str(&format!("\n% @dmw:block_start id={} type=question\n", q.id));
+                if q.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
                 body_latex.push_str("\\needspace{5\\baselineskip}\n");
                 body_latex.push_str("\\vspace{6pt}\n\\noindent");
 
@@ -408,6 +417,9 @@ pub fn render_worksheet_latex(
             },
             Block::Diagram(dg) => {
                 body_latex.push_str(&format!("\n% @dmw:block_start id={} type=diagram\n", dg.id));
+                if dg.page_break_before {
+                    body_latex.push_str("\\clearpage\n");
+                }
                 let align_begin = match dg.alignment {
                     Alignment::Center => "\\begin{center}",
                     Alignment::Left => "\\begin{flushleft}",
@@ -626,6 +638,9 @@ fn render_answer_block(a: &AnswerBlock, qnum: Option<usize>) -> String {
         None => "Solution".to_string(),
     };
     let mut out = format!("\n% @dmw:block_start id={} type=answer\n", a.id);
+    if a.page_break_before {
+        out.push_str("\\clearpage\n");
+    }
     out.push_str(&format!("\\begin{{dmwanswerbox}}{{{heading}}}\n"));
     out.push_str(&format!(
         "\\textbf{{Final Answer:}} {}\n",
@@ -683,6 +698,7 @@ mod tests {
                     statement: "For any real $n$, $\\frac{d}{dx} x^n = n x^{n-1}$.".to_string(),
                     intuition: Some("Bring down the exponent and subtract 1.".to_string()),
                     notation: vec![],
+                    page_break_before: false,
                 }),
                 Block::Question(QuestionBlock {
                     id: "q_1".to_string(),
@@ -696,6 +712,7 @@ mod tests {
                         lines: None,
                     }),
                     fillable: true,
+                    page_break_before: false,
                 }),
                 Block::Answer(AnswerBlock {
                     id: "a_1".to_string(),
@@ -703,6 +720,7 @@ mod tests {
                     final_answer: "$f'(x) = 12x^3 - 5$".to_string(),
                     steps: vec!["Apply the power rule to each term.".to_string()],
                     notes: None,
+                    page_break_before: false,
                 }),
             ],
         )
@@ -793,5 +811,68 @@ mod tests {
         assert!(!tex.contains(r"\begin{flushleft}"));
         assert!(tex.contains(r"\begin{document}"));
         assert!(tex.contains(r"\end{document}"));
+    }
+
+    #[test]
+    fn page_break_before_emits_clearpage_for_non_section_blocks() {
+        use dmw_core::schema::{DiagramBlock, ExplanationBlock};
+
+        let mut doc = sample_doc();
+        // Enable page_break_before on Definition, Question, and Answer
+        if let Block::Definition(ref mut d) = doc.blocks[0] {
+            d.page_break_before = true;
+        }
+        if let Block::Question(ref mut q) = doc.blocks[1] {
+            q.page_break_before = true;
+        }
+        if let Block::Answer(ref mut a) = doc.blocks[2] {
+            a.page_break_before = true;
+        }
+        doc.blocks.push(Block::Explanation(ExplanationBlock {
+            id: "exp_1".to_string(),
+            title: "Worked Example".to_string(),
+            body: "Step through it.".to_string(),
+            steps: vec![],
+            callout: None,
+            page_break_before: true,
+        }));
+        doc.blocks.push(Block::Diagram(DiagramBlock {
+            id: "diag_1".to_string(),
+            kind: DiagramKind::Tikz,
+            source: "\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}".to_string(),
+            caption: None,
+            alt_text: None,
+            width_fraction: 0.5,
+            alignment: Alignment::Center,
+            page_break_before: true,
+        }));
+
+        // Student mode: Definition, Question, Explanation, Diagram emit \clearpage;
+        // Answer is hidden so its block_start and \clearpage are omitted.
+        let student_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+        assert!(student_tex.contains("% @dmw:block_start id=def_1 type=definition\n\\clearpage\n"));
+        assert!(student_tex.contains("% @dmw:block_start id=q_1 type=question\n\\clearpage\n"));
+        assert!(student_tex.contains("% @dmw:block_start id=exp_1 type=explanation\n\\clearpage\n"));
+        assert!(student_tex.contains("% @dmw:block_start id=diag_1 type=diagram\n\\clearpage\n"));
+        assert!(!student_tex.contains("% @dmw:block_start id=a_1 type=answer"));
+
+        // AnswerKeyInline mode: Answer block also emits \clearpage
+        let inline_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+        assert!(inline_tex.contains("% @dmw:block_start id=a_1 type=answer\n\\clearpage\n"));
+
+        // AnswerKeyAppendix mode: Answer block emits \clearpage inside appendix
+        let appendix_tex =
+            render_worksheet_latex(&doc, ExportMode::AnswerKeyAppendix, None).unwrap();
+        assert!(appendix_tex.contains("% @dmw:block_start id=a_1 type=answer\n\\clearpage\n"));
+    }
+
+    #[test]
+    fn page_break_before_omits_clearpage_when_false() {
+        let doc = sample_doc();
+        let student_tex = render_worksheet_latex(&doc, ExportMode::Student, None).unwrap();
+        assert!(!student_tex.contains("\\clearpage"));
+
+        let inline_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
+        assert!(!inline_tex.contains("\\clearpage"));
     }
 }

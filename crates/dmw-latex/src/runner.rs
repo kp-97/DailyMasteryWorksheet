@@ -712,6 +712,7 @@ l.4 Solve $\\frca
                     statement: "$\\int u\\,dv = uv - \\int v\\,du$".to_string(),
                     intuition: Some("Derived from the product rule for derivatives.".to_string()),
                     notation: vec![],
+                    page_break_before: false,
                 }),
                 Block::Question(QuestionBlock {
                     id: "q_01".to_string(),
@@ -725,6 +726,7 @@ l.4 Solve $\\frca
                         lines: None,
                     }),
                     fillable: true,
+                    page_break_before: false,
                 }),
                 Block::Question(QuestionBlock {
                     id: "q_02".to_string(),
@@ -738,6 +740,7 @@ l.4 Solve $\\frca
                         lines: None,
                     }),
                     fillable: true,
+                    page_break_before: false,
                 }),
                 Block::Diagram(DiagramBlock {
                     id: "diag_01".to_string(),
@@ -747,6 +750,7 @@ l.4 Solve $\\frca
                     alt_text: None,
                     width_fraction: 0.6,
                     alignment: dmw_core::schema::Alignment::Center,
+                    page_break_before: false,
                 }),
                 Block::Answer(AnswerBlock {
                     id: "a_01".to_string(),
@@ -754,6 +758,7 @@ l.4 Solve $\\frca
                     final_answer: "$(x - 1)e^x + C$".to_string(),
                     steps: vec!["Let $u = x$, $dv = e^x\\,dx$.".to_string()],
                     notes: None,
+                    page_break_before: false,
                 }),
             ],
         );

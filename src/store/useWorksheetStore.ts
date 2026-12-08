@@ -8,6 +8,7 @@ import {
   duplicateWorksheet,
   getEngineStatus,
   getWorksheet,
+  importDmwJsonCmd,
   listFolders,
   listWorksheets,
   moveFolder,
@@ -42,6 +43,7 @@ interface WorksheetState {
   refreshLibrary: () => Promise<void>;
   selectWorksheet: (id: string) => Promise<void>;
   createNewWorksheet: (title?: string, subject?: string) => Promise<void>;
+  importWorksheetFromPath: (sourcePath: string) => Promise<void>;
   duplicateExisting: (id: string) => Promise<void>;
   deleteExisting: (id: string) => Promise<void>;
   createNewFolder: (name: string, parentId?: string | null) => Promise<Folder | null>;
@@ -164,6 +166,29 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       set({
         errorMessage:
           err instanceof Error ? err.message : "Failed to create worksheet.",
+      });
+    }
+  },
+
+  importWorksheetFromPath: async (sourcePath: string) => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    set({ errorMessage: null });
+    try {
+      const imported = await importDmwJsonCmd(sourcePath);
+      await get().refreshLibrary();
+      set({
+        activeDoc: imported,
+        interactiveForms: imported.layout.interactive_forms,
+        mcpSyncNotice: null,
+      });
+      await get().recompileNow();
+    } catch (err) {
+      set({
+        errorMessage:
+          err instanceof Error ? err.message : "Failed to import worksheet.",
       });
     }
   },

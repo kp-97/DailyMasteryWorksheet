@@ -732,42 +732,41 @@ export function StudentView() {
               {/* Worksheet Blocks */}
               <div className="mt-8 space-y-7">
                 {activeDoc.blocks.map((block) => {
+                  let rendered: React.ReactNode = null;
                   switch (block.type) {
                     case "section":
-                      return (
+                      rendered = (
                         <StudentSectionBlock
-                          key={block.id}
                           block={block}
                           accentColor={accentColor}
                         />
                       );
+                      break;
                     case "definition":
-                      return (
+                      rendered = (
                         <StudentDefinitionBlock
-                          key={block.id}
                           block={block}
                           accentColor={accentColor}
                         />
                       );
+                      break;
                     case "explanation":
-                      return (
-                        <StudentExplanationBlock key={block.id} block={block} />
-                      );
+                      rendered = <StudentExplanationBlock block={block} />;
+                      break;
                     case "diagram":
-                      return (
+                      rendered = (
                         <StudentDiagramBlock
-                          key={block.id}
                           block={block}
                           onSwitchToPdf={() => setViewMode("pdf")}
                         />
                       );
+                      break;
                     case "question": {
                       const number = questionNumberMap.get(block.id) ?? 1;
                       const linkedAnswer = answerMap.get(block.id) ?? null;
                       const isRevealed = Boolean(revealedAnswers[block.id]);
-                      return (
+                      rendered = (
                         <StudentQuestionBlock
-                          key={block.id}
                           block={block}
                           number={number}
                           accentColor={accentColor}
@@ -778,12 +777,36 @@ export function StudentView() {
                           onToggleReveal={() => toggleRevealAnswer(block.id)}
                         />
                       );
+                      break;
                     }
                     case "answer":
                       // Answer blocks are hidden by default in Student Mode;
                       // linked answers are revealed per-question via "Check Answer".
                       return null;
                   }
+
+                  return (
+                    <div
+                      key={block.id}
+                      className={
+                        block.page_break_before
+                          ? "print:break-before-page"
+                          : undefined
+                      }
+                    >
+                      {block.page_break_before && (
+                        <div
+                          aria-label="Page Break"
+                          className="mb-6 flex items-center gap-3 text-[10px] font-medium uppercase tracking-widest text-slate-400 print:hidden"
+                        >
+                          <div className="flex-1 border-t border-dashed border-slate-300" />
+                          <span>Page Break</span>
+                          <div className="flex-1 border-t border-dashed border-slate-300" />
+                        </div>
+                      )}
+                      {rendered}
+                    </div>
+                  );
                 })}
 
                 {activeDoc.blocks.filter((b) => b.type !== "answer").length ===
