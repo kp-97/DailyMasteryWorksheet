@@ -312,6 +312,7 @@ fn starter_blocks() -> Vec<Block> {
                 symbol: "$f'(x)$".to_string(),
                 meaning: "First derivative of $f$ with respect to $x$".to_string(),
             }],
+            page_break_before: false,
         }),
         Block::Question(QuestionBlock {
             id: "q_01".to_string(),
@@ -325,6 +326,7 @@ fn starter_blocks() -> Vec<Block> {
                 lines: Some(4),
             }),
             fillable: true,
+            page_break_before: false,
         }),
         Block::Answer(AnswerBlock {
             id: "a_01".to_string(),
@@ -335,6 +337,7 @@ fn starter_blocks() -> Vec<Block> {
                 "Substitute $x = 2$: $f'(2) = 6(2) - 4 = 8$.".to_string(),
             ],
             notes: Some("Award 2 points for $f'(x)$ and 2 points for evaluating $f'(2)$.".to_string()),
+            page_break_before: false,
         }),
     ]
 }

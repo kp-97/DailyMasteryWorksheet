@@ -161,6 +161,17 @@ impl Block {
             Block::Diagram(_) => "diagram",
         }
     }
+
+    pub fn page_break_before(&self) -> bool {
+        match self {
+            Block::Section(b) => b.page_break_before,
+            Block::Definition(b) => b.page_break_before,
+            Block::Explanation(b) => b.page_break_before,
+            Block::Question(b) => b.page_break_before,
+            Block::Answer(b) => b.page_break_before,
+            Block::Diagram(b) => b.page_break_before,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -188,6 +199,8 @@ pub struct DefinitionBlock {
     pub intuition: Option<String>,
     #[serde(default)]
     pub notation: Vec<NotationItem>,
+    #[serde(default)]
+    pub page_break_before: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -212,6 +225,8 @@ pub struct ExplanationBlock {
     pub steps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub callout: Option<Callout>,
+    #[serde(default)]
+    pub page_break_before: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -278,6 +293,8 @@ pub struct QuestionBlock {
     pub workspace: Option<WorkspaceConfig>,
     #[serde(default = "default_true")]
     pub fillable: bool,
+    #[serde(default)]
+    pub page_break_before: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -290,6 +307,8 @@ pub struct AnswerBlock {
     pub steps: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub page_break_before: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -322,6 +341,8 @@ pub struct DiagramBlock {
     pub width_fraction: f32,
     #[serde(default)]
     pub alignment: Alignment,
+    #[serde(default)]
+    pub page_break_before: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

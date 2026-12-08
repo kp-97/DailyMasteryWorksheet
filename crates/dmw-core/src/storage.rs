@@ -673,6 +673,7 @@ mod tests {
                         points: Some(2),
                         workspace: None,
                         fillable: true,
+                        page_break_before: false,
                     }),
                 ],
                 None,
