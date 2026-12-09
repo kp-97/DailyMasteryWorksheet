@@ -25,7 +25,16 @@
 
 \color{dmwInk}
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{6pt}
+\setlength{\parskip}{ {{ parskip_pt }}pt }
+{% if is_compact_drill %}
+% Preset: Compact Drill (tighter spacing and denser problem layout)
+\setlist{itemsep=2pt,topsep=2pt,parsep=0pt}
+{% endif %}
+{% if is_exam_sheet %}
+% Preset: Exam Sheet (formal mark boxes, total score box, strict page breaks)
+\clubpenalty=10000
+\widowpenalty=10000
+{% endif %}
 
 \pagestyle{fancy}
 \fancyhf{}
@@ -38,6 +47,8 @@
 \cfoot{\small\color{dmwMuted}{{ footer_center }}}
 \rfoot{\small\color{dmwMuted}{{ footer_right }}}
 
+\newcommand{\dmwboxpadv}{ {{ box_pad_v_pt }}pt }
+
 {% raw %}
 \newtcolorbox{dmwdefbox}[1]{
   enhanced,
@@ -47,7 +58,7 @@
   borderline west={2.5pt}{0pt}{dmwAccent},
   arc=2pt,
   boxrule=0.4pt,
-  left=8pt,right=8pt,top=6pt,bottom=6pt,
+  left=8pt,right=8pt,top=\dmwboxpadv,bottom=\dmwboxpadv,
   title={\textbf{#1}},
   coltitle=dmwInk,
   attach title to upper={\par\vspace{3pt}},
@@ -93,6 +104,26 @@
 
 {% if has_header_block %}
 % --- Worksheet Header ---
+{% if is_exam_sheet and is_student_mode %}
+\noindent
+\begin{minipage}[t]{0.72\linewidth}
+{% if title %}
+{\Large\bfseries {{ title }}}\\[2pt]
+{% endif %}
+{% if subtitle %}
+{\normalsize\color{dmwMuted}{{ subtitle }}}\\[2pt]
+{% endif %}
+{% if meta_line %}
+{\small\color{dmwMuted}{{ meta_line }}}
+{% endif %}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.25\linewidth}
+\raggedleft
+\fbox{\parbox{3.4cm}{\centering\scriptsize\textbf{TOTAL SCORE}\\[4pt]\normalsize \underline{\hspace{1.1cm}}\; / \;{% if total_points > 0 %}{{ total_points }}{% else %}\underline{\hspace{0.8cm}}{% endif %}}}
+\end{minipage}
+\vspace{4pt}
+{% else %}
 \begin{flushleft}
 {% if title %}
 {\Large\bfseries {{ title }}}\\[2pt]
@@ -105,21 +136,35 @@
 {% endif %}
 \end{flushleft}
 {% endif %}
+{% endif %}
 
 {% if student_header_latex %}
 {{ student_header_latex }}
 {% endif %}
 
 {% if not is_answers_only_mode %}
+{% if is_exam_sheet %}
+\noindent\textcolor{dmwInk}{\rule{\linewidth}{1.0pt}}\\[-5pt]
+\noindent\textcolor{dmwRule}{\rule{\linewidth}{0.4pt}}
+{% else %}
 \noindent\textcolor{dmwRule}{\rule{\linewidth}{0.6pt}}
+{% endif %}
 {% else %}
 \vspace{-12pt}
 {% endif %}
 
 {% if instructions %}
+{% if is_exam_sheet %}
+\vspace{4pt}
+\begin{dmwcalloutbox}{Exam Instructions}
+{\small {{ instructions }}}
+\end{dmwcalloutbox}
+\vspace{4pt}
+{% else %}
 \vspace{4pt}
 {\small\textit{\color{dmwMuted}{{ instructions }}}}
 \vspace{6pt}
+{% endif %}
 {% endif %}
 
 {{ body_latex }}
