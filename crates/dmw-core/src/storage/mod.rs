@@ -1,5 +1,8 @@
 mod folders;
+mod library;
 mod worksheets;
+
+pub use library::prepare_library_block_for_insert;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,6 +26,8 @@ pub enum StorageError {
     InvalidFolderMove(String),
     #[error("Block '{0}' not found in worksheet")]
     BlockNotFound(String),
+    #[error("Library block '{0}' not found")]
+    LibraryBlockNotFound(String),
     #[error("Revision conflict: expected {expected}, found {actual}")]
     RevisionConflict { expected: i64, actual: i64 },
 }
@@ -78,7 +83,20 @@ impl WorksheetRepository {
                 folder_id   TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_worksheets_updated
-                ON worksheets(updated_at DESC);",
+                ON worksheets(updated_at DESC);
+            CREATE TABLE IF NOT EXISTS library_blocks (
+                id                  TEXT PRIMARY KEY,
+                title               TEXT NOT NULL,
+                subject             TEXT NOT NULL DEFAULT '',
+                tags_json           TEXT NOT NULL DEFAULT '[]',
+                block_type          TEXT NOT NULL,
+                block_json          TEXT NOT NULL,
+                source_worksheet_id TEXT,
+                created_at          TEXT NOT NULL,
+                updated_at          TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_library_blocks_updated
+                ON library_blocks(updated_at DESC);",
         )?;
 
         let has_parent_id = {

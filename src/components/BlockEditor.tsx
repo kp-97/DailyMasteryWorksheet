@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { BookMarked, Plus } from "lucide-react";
 import { useWorksheetStore } from "../store/useWorksheetStore";
 import { MathSnippetBar } from "./MathSnippetBar";
 import {
@@ -16,6 +16,10 @@ import { BLOCK_META, createBlock, nextBlockId } from "./block-editor/blockFactor
 import { useBlockDrag } from "./block-editor/useBlockDrag";
 import { WorksheetHeaderPanel } from "./block-editor/WorksheetHeaderPanel";
 import { BlockCard, BlockDragGhost } from "./block-editor/BlockCard";
+import {
+  BlockLibraryModal,
+  SaveToLibraryModal,
+} from "./block-editor/BlockLibraryModal";
 
 const ADD_BLOCK_TYPES: BlockType[] = [
   "section",
@@ -35,6 +39,9 @@ export function BlockEditor() {
   const [mathPreviewIds, setMathPreviewIds] = useState<Record<string, boolean>>(
     {}
   );
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [savingBlock, setSavingBlock] = useState<Block | null>(null);
+  const [libraryNotice, setLibraryNotice] = useState<string | null>(null);
 
   // Track last focused text input / textarea for quick-insert LaTeX snippets
   const lastFocusedInputRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(
@@ -172,7 +179,30 @@ export function BlockEditor() {
                 </button>
               );
             })}
+            <div className="ml-auto">
+              <button
+                type="button"
+                onClick={() => setLibraryOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                Block Library
+              </button>
+            </div>
           </div>
+
+          {libraryNotice && (
+            <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800">
+              <span>{libraryNotice}</span>
+              <button
+                type="button"
+                onClick={() => setLibraryNotice(null)}
+                className="text-[11px] font-medium text-emerald-700 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {/* Quick-Insert LaTeX Math Snippet Palette */}
           <MathSnippetBar onInsert={handleInsertSnippet} />
@@ -205,6 +235,7 @@ export function BlockEditor() {
                 return (
                   <BlockCard
                     key={`${block.id}-${index}`}
+                    worksheetId={activeDoc.id}
                     block={block}
                     index={index}
                     totalBlocks={activeDoc.blocks.length}
@@ -231,6 +262,7 @@ export function BlockEditor() {
                     onUpdate={(b) => updateBlock(index, b)}
                     onMove={(delta) => moveBlock(index, delta)}
                     onDuplicate={() => duplicateBlock(index)}
+                    onSaveToLibrary={() => setSavingBlock(block)}
                     onDelete={() => deleteBlock(index)}
                   />
                 );
@@ -244,6 +276,31 @@ export function BlockEditor() {
       {draggingBlock && dragPos && (
         <BlockDragGhost block={draggingBlock} pos={dragPos} />
       )}
+
+      <BlockLibraryModal
+        open={libraryOpen}
+        worksheetId={activeDoc.id}
+        existingBlockIds={activeDoc.blocks.map((b) => b.id)}
+        onClose={() => setLibraryOpen(false)}
+        onInsertBlock={(freshBlock) => {
+          updateActiveDoc((doc) => ({
+            ...doc,
+            blocks: [...doc.blocks, freshBlock],
+          }));
+          setLibraryNotice(`Inserted saved block as '${freshBlock.id}'.`);
+        }}
+      />
+
+      <SaveToLibraryModal
+        block={savingBlock}
+        defaultSubject={activeDoc.metadata.subject}
+        defaultTags={activeDoc.metadata.tags}
+        sourceWorksheetId={activeDoc.id}
+        onClose={() => setSavingBlock(null)}
+        onSaved={() => {
+          setLibraryNotice("Saved block to your reusable Block Library.");
+        }}
+      />
     </section>
   );
 }

@@ -25,6 +25,11 @@ pub fn assets_dir() -> PathBuf {
     app_data_dir().join("assets")
 }
 
+/// Returns the asset directory for a specific worksheet (`<app_data_dir>/assets/<worksheet_id>`).
+pub fn worksheet_assets_dir(worksheet_id: &str) -> PathBuf {
+    assets_dir().join(worksheet_id)
+}
+
 pub fn tectonic_cache_dir() -> PathBuf {
     app_data_dir().join("tectonic-cache")
 }

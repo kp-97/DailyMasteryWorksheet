@@ -1,5 +1,6 @@
 mod answers;
 mod blocks;
+mod diagrams;
 
 use dmw_core::schema::{
     Alignment, Block, ExportMode, LayoutPreset, PaperSize, StudentHeaderField, WorksheetDocument,

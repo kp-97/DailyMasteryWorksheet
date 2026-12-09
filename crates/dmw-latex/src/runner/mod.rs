@@ -10,6 +10,7 @@ use dmw_core::schema::{Diagnostic, DiagnosticSeverity, ExportMode, WorksheetDocu
 use dmw_core::validate::{has_errors, validate_worksheet};
 use serde::{Deserialize, Serialize};
 
+use crate::assets::{compute_assets_fingerprint, stage_worksheet_assets};
 use crate::template::render_worksheet_latex;
 
 use cache::compute_content_hash;
@@ -79,7 +80,8 @@ pub fn compile_worksheet(
         }
     };
 
-    let hash = compute_content_hash(&tex_source);
+    let assets_fp = compute_assets_fingerprint(doc);
+    let hash = compute_content_hash(&tex_source, &assets_fp);
     let build_dir = builds_dir().join(&hash);
     if let Err(err) = std::fs::create_dir_all(&build_dir) {
         diagnostics.push(Diagnostic {
@@ -209,6 +211,24 @@ pub fn compile_worksheet(
             cached: false,
             diagnostics,
         };
+    }
+
+    let asset_diags = stage_worksheet_assets(doc, tmp_dir.path());
+    if !asset_diags.is_empty() {
+        diagnostics.extend(asset_diags);
+        if has_errors(&diagnostics) {
+            return CompileResult {
+                ok: false,
+                tex_path: Some(tex_path.to_string_lossy().to_string()),
+                pdf_path: None,
+                tex_source,
+                page_count: None,
+                acroform_field_count: 0,
+                engine_used: Some(engine.name().to_string()),
+                cached: false,
+                diagnostics,
+            };
+        }
     }
 
     let cache_warm = tectonic_cache_dir()

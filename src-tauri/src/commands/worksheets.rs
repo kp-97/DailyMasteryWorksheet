@@ -24,6 +24,7 @@ pub(crate) fn starter_blocks() -> Vec<Block> {
                 meaning: "First derivative of $f$ with respect to $x$".to_string(),
             }],
             page_break_before: false,
+            diagrams: vec![],
         }),
         Block::Question(QuestionBlock {
             id: "q_01".to_string(),
@@ -38,6 +39,7 @@ pub(crate) fn starter_blocks() -> Vec<Block> {
             }),
             fillable: true,
             page_break_before: false,
+            diagrams: vec![],
         }),
         Block::Answer(AnswerBlock {
             id: "a_01".to_string(),
@@ -49,6 +51,7 @@ pub(crate) fn starter_blocks() -> Vec<Block> {
             ],
             notes: Some("Award 2 points for $f'(x)$ and 2 points for evaluating $f'(2)$.".to_string()),
             page_break_before: false,
+            diagrams: vec![],
         }),
     ]
 }

@@ -2,6 +2,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Block, Diagnostic } from "../../types/worksheet";
 import { BLOCK_META, blockSummaryLine } from "./blockFactory";
+import { EmbeddedDiagramsEditor } from "./EmbeddedDiagramsEditor";
 import { AnswerForm } from "./forms/AnswerForm";
 import { DefinitionForm } from "./forms/DefinitionForm";
 import { DiagramForm } from "./forms/DiagramForm";
@@ -20,6 +22,7 @@ import { QuestionForm } from "./forms/QuestionForm";
 import { SectionForm } from "./forms/SectionForm";
 
 export interface BlockCardProps {
+  worksheetId: string;
   block: Block;
   index: number;
   totalBlocks: number;
@@ -36,10 +39,12 @@ export interface BlockCardProps {
   onUpdate: (nextBlock: Block) => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
+  onSaveToLibrary: () => void;
   onDelete: () => void;
 }
 
 export function BlockCard({
+  worksheetId,
   block,
   index,
   totalBlocks,
@@ -56,6 +61,7 @@ export function BlockCard({
   onUpdate,
   onMove,
   onDuplicate,
+  onSaveToLibrary,
   onDelete,
 }: BlockCardProps) {
   const meta = BLOCK_META[block.type];
@@ -176,6 +182,14 @@ export function BlockCard({
             )}
             <button
               type="button"
+              title="Save block to reusable library"
+              onClick={onSaveToLibrary}
+              className="rounded p-1 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
               title="Move up"
               disabled={index === 0}
               onClick={() => onMove(-1)}
@@ -275,7 +289,19 @@ export function BlockCard({
               />
             )}
             {block.type === "diagram" && (
-              <DiagramForm block={block} onChange={onUpdate} />
+              <DiagramForm
+                worksheetId={worksheetId}
+                block={block}
+                onChange={onUpdate}
+              />
+            )}
+            {block.type !== "diagram" && (
+              <EmbeddedDiagramsEditor
+                worksheetId={worksheetId}
+                blockId={block.id}
+                diagrams={block.diagrams ?? []}
+                onChange={(diagrams) => onUpdate({ ...block, diagrams })}
+              />
             )}
           </div>
         )}

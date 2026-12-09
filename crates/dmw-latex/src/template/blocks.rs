@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
 use dmw_core::schema::{
-    Alignment, AnswerBlock, Block, CalloutKind, DiagramKind, Difficulty, ExportMode, LayoutPreset,
-    WorksheetDocument, WorkspaceConfig, WorkspaceKind,
+    AnswerBlock, Block, CalloutKind, Difficulty, ExportMode, LayoutPreset, WorksheetDocument,
+    WorkspaceConfig, WorkspaceKind,
 };
 
 use super::answers::render_answer_block;
+use super::diagrams::{render_diagram_block, wrap_with_embedded_diagrams};
 use crate::escape::{escape_latex_math_aware, sanitize_field_name};
 
 pub(super) fn render_blocks(
@@ -88,18 +89,17 @@ pub(super) fn render_blocks(
                 }
                 body_latex.push_str("\\needspace{4\\baselineskip}\n");
                 body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", s.id));
-                body_latex.push_str(&format!(
-                    "\\section*{{{}}}\n",
-                    escape_latex_math_aware(&s.title)
-                ));
+                let mut sec_content =
+                    format!("\\section*{{{}}}\n", escape_latex_math_aware(&s.title));
                 if let Some(desc) = &s.description {
                     if !desc.trim().is_empty() {
-                        body_latex.push_str(&format!(
+                        sec_content.push_str(&format!(
                             "{{\\small\\color{{dmwMuted}}{}}}\\\\\n",
                             escape_latex_math_aware(desc)
                         ));
                     }
                 }
+                body_latex.push_str(&wrap_with_embedded_diagrams(&sec_content, &s.diagrams));
                 body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", s.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", s.id));
             }
@@ -116,29 +116,29 @@ pub(super) fn render_blocks(
                     "\\begin{{dmwdefbox}}{{Definition: {}}}\n",
                     escape_latex_math_aware(&d.term)
                 ));
-                body_latex.push_str(&escape_latex_math_aware(&d.statement));
-                body_latex.push('\n');
+                let mut def_content = format!("{}\n", escape_latex_math_aware(&d.statement));
                 if let Some(int) = &d.intuition {
                     if !int.trim().is_empty() {
-                        body_latex.push_str(&format!(
+                        def_content.push_str(&format!(
                             "\n\\vspace{{4pt}}{{\\small\\color{{dmwMuted}}\\textbf{{Intuition:}} {}}}\n",
                             escape_latex_math_aware(int)
                         ));
                     }
                 }
                 if !d.notation.is_empty() {
-                    body_latex.push_str(
+                    def_content.push_str(
                         "\n\\vspace{4pt}\\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=2pt]\n",
                     );
                     for item in &d.notation {
-                        body_latex.push_str(&format!(
+                        def_content.push_str(&format!(
                             "  \\item {}: {}\n",
                             escape_latex_math_aware(&item.symbol),
                             escape_latex_math_aware(&item.meaning)
                         ));
                     }
-                    body_latex.push_str("\\end{itemize}\n");
+                    def_content.push_str("\\end{itemize}\n");
                 }
+                body_latex.push_str(&wrap_with_embedded_diagrams(&def_content, &d.diagrams));
                 body_latex.push_str("\\end{dmwdefbox}\n");
                 body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", d.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", d.id));
@@ -157,28 +157,28 @@ pub(super) fn render_blocks(
                     "\\subsection*{{{}}}\n",
                     escape_latex_math_aware(&e.title)
                 ));
-                body_latex.push_str(&escape_latex_math_aware(&e.body));
-                body_latex.push('\n');
+                let mut exp_content = format!("{}\n", escape_latex_math_aware(&e.body));
                 if !e.steps.is_empty() {
-                    body_latex
+                    exp_content
                         .push_str("\\begin{enumerate}[leftmargin=1.8em,itemsep=3pt,topsep=4pt]\n");
                     for step in &e.steps {
-                        body_latex
+                        exp_content
                             .push_str(&format!("  \\item {}\n", escape_latex_math_aware(step)));
                     }
-                    body_latex.push_str("\\end{enumerate}\n");
+                    exp_content.push_str("\\end{enumerate}\n");
                 }
                 if let Some(c) = &e.callout {
                     let label = match c.kind {
                         CalloutKind::Tip => "Key Takeaway",
                         CalloutKind::Pitfall => "Common Pitfall",
                     };
-                    body_latex.push_str(&format!(
+                    exp_content.push_str(&format!(
                         "\\begin{{dmwcalloutbox}}{{{}}}\n{}\n\\end{{dmwcalloutbox}}\n",
                         label,
                         escape_latex_math_aware(&c.text)
                     ));
                 }
+                body_latex.push_str(&wrap_with_embedded_diagrams(&exp_content, &e.diagrams));
                 body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", e.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", e.id));
             }
@@ -207,7 +207,7 @@ pub(super) fn render_blocks(
                 };
                 body_latex.push_str(&format!("\\needspace{{{q_needspace}}}\n"));
                 body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", q.id));
-                body_latex.push_str(&format!("\\vspace{{{q_vspace}}}\n\\noindent"));
+                body_latex.push_str(&format!("\\vspace{{{q_vspace}}}\n"));
 
                 let mut badges = Vec::new();
                 if let Some(diff) = q.difficulty {
@@ -243,30 +243,34 @@ pub(super) fn render_blocks(
                     )
                 };
 
-                body_latex.push_str(&format!(
-                    "\\textbf{{{qnum}.}} {}{}\n",
+                let mut q_prompt_tex = format!(
+                    "\\noindent\\textbf{{{qnum}.}} {}{}\n",
                     escape_latex_math_aware(&q.prompt),
                     badge_tex
-                ));
+                );
 
                 if !q.parts.is_empty() {
-                    body_latex.push_str(
+                    q_prompt_tex.push_str(
                         "\\begin{enumerate}[label=(\\alph*),leftmargin=2em,itemsep=6pt,topsep=4pt]\n",
                     );
                     for (idx, part) in q.parts.iter().enumerate() {
-                        body_latex.push_str(&format!(
+                        q_prompt_tex.push_str(&format!(
                             "  \\item {}\n",
                             escape_latex_math_aware(&part.prompt)
                         ));
                         if is_student_mode {
                             if let Some(ws) = &part.workspace {
                                 let part_field = format!("{field_prefix}_p{idx}");
-                                body_latex.push_str(&render_workspace(ws, &part_field, use_form));
+                                q_prompt_tex.push_str(&render_workspace(ws, &part_field, use_form));
                             }
                         }
                     }
-                    body_latex.push_str("\\end{enumerate}\n");
-                } else if is_student_mode {
+                    q_prompt_tex.push_str("\\end{enumerate}\n");
+                }
+
+                body_latex.push_str(&wrap_with_embedded_diagrams(&q_prompt_tex, &q.diagrams));
+
+                if q.parts.is_empty() && is_student_mode {
                     let default_ws = WorkspaceConfig::default();
                     let ws = q.workspace.as_ref().unwrap_or(&default_ws);
                     body_latex.push_str(&render_workspace(
@@ -308,47 +312,7 @@ pub(super) fn render_blocks(
                 }
             },
             Block::Diagram(dg) => {
-                body_latex.push_str(&format!("\n% @dmw:block_start id={} type=diagram\n", dg.id));
-                if dg.page_break_before {
-                    body_latex.push_str("\\clearpage\n");
-                }
-                body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", dg.id));
-                let align_begin = match dg.alignment {
-                    Alignment::Center => "\\begin{center}",
-                    Alignment::Left => "\\begin{flushleft}",
-                    Alignment::Right => "\\begin{flushright}",
-                };
-                let align_end = match dg.alignment {
-                    Alignment::Center => "\\end{center}",
-                    Alignment::Left => "\\end{flushleft}",
-                    Alignment::Right => "\\end{flushright}",
-                };
-                body_latex.push_str(align_begin);
-                body_latex.push('\n');
-                match dg.kind {
-                    DiagramKind::Tikz => {
-                        body_latex.push_str(&dg.source);
-                        body_latex.push('\n');
-                    }
-                    DiagramKind::Image | DiagramKind::Svg => {
-                        body_latex.push_str(&format!(
-                            "\\includegraphics[width={:.2}\\linewidth]{{{}}}\n",
-                            dg.width_fraction, dg.source
-                        ));
-                    }
-                }
-                if let Some(cap) = &dg.caption {
-                    if !cap.trim().is_empty() {
-                        body_latex.push_str(&format!(
-                            "\\\\[3pt]{{\\small\\color{{dmwMuted}}\\textit{{{}}}}}\n",
-                            escape_latex_math_aware(cap)
-                        ));
-                    }
-                }
-                body_latex.push_str(align_end);
-                body_latex.push('\n');
-                body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", dg.id));
-                body_latex.push_str(&format!("% @dmw:block_end id={}\n", dg.id));
+                body_latex.push_str(&render_diagram_block(dg));
             }
         }
     }
