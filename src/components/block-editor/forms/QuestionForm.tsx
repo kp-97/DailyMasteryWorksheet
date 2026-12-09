@@ -1,4 +1,5 @@
 import { MathText } from "../../MathText";
+import { QuestionPartsEditor } from "./QuestionPartsEditor";
 import type {
   Difficulty,
   QuestionBlock,
@@ -16,6 +17,7 @@ export function QuestionForm({
 }) {
   const wsKind: WorkspaceKind = block.workspace?.kind ?? "blank";
   const wsHeight = block.workspace?.height_mm ?? 35;
+  const hasParts = block.parts.length > 0;
 
   return (
     <div className="space-y-3">
@@ -73,10 +75,11 @@ export function QuestionForm({
 
         <label className="block">
           <span className="text-[11px] font-medium text-slate-600">
-            Workspace
+            Workspace{hasParts ? " (per-part active)" : ""}
           </span>
           <select
             value={wsKind}
+            disabled={hasParts}
             onChange={(e) =>
               onChange({
                 ...block,
@@ -87,7 +90,7 @@ export function QuestionForm({
                 },
               })
             }
-            className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none"
+            className="mt-1 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-800 focus:border-slate-400 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
           >
             <option value="blank">Blank Box</option>
             <option value="lined">Lined</option>
@@ -105,7 +108,7 @@ export function QuestionForm({
             type="number"
             min={8}
             max={180}
-            disabled={wsKind === "none"}
+            disabled={hasParts || wsKind === "none"}
             value={wsHeight}
             onChange={(e) =>
               onChange({
@@ -121,6 +124,12 @@ export function QuestionForm({
           />
         </label>
       </div>
+
+      <QuestionPartsEditor
+        parts={block.parts}
+        showPreview={showPreview}
+        onChange={(parts) => onChange({ ...block, parts })}
+      />
 
       <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-700">
         <input
