@@ -191,10 +191,7 @@ pub(crate) fn analyze_pixmap_metrics(pixmap: &Pixmap) -> (f32, f32) {
             let r = bytes[idx];
             let g = bytes[idx + 1];
             let b = bytes[idx + 2];
-            if r < INK_CHANNEL_THRESHOLD
-                || g < INK_CHANNEL_THRESHOLD
-                || b < INK_CHANNEL_THRESHOLD
-            {
+            if r < INK_CHANNEL_THRESHOLD || g < INK_CHANNEL_THRESHOLD || b < INK_CHANNEL_THRESHOLD {
                 row_ink += 1;
             }
         }

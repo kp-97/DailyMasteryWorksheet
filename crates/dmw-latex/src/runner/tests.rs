@@ -156,12 +156,18 @@ fn e2e_compiles_fillable_student_pdf_and_static_answer_key_when_tectonic_availab
 
     let telemetry = crate::telemetry::load_layout_telemetry_for_compile(&student);
     assert!(
-        telemetry.block_pages.iter().any(|b| b.block_id == "q_01" && b.start_page >= 1),
+        telemetry
+            .block_pages
+            .iter()
+            .any(|b| b.block_id == "q_01" && b.start_page >= 1),
         "Expected block_pages telemetry for q_01, got: {:?}",
         telemetry.block_pages
     );
     assert!(
-        telemetry.block_pages.iter().any(|b| b.block_id == "diag_01" && b.start_page >= 1),
+        telemetry
+            .block_pages
+            .iter()
+            .any(|b| b.block_id == "diag_01" && b.start_page >= 1),
         "Expected block_pages telemetry for diag_01, got: {:?}",
         telemetry.block_pages
     );

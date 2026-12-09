@@ -65,8 +65,8 @@ fn parse_overflow_warnings(log: &str, tex_source: &str) -> Vec<LayoutOverflowWar
         .get_or_init(|| Regex::new(r"Overfull \\vbox \((\d+(?:\.\d+)?)pt too high\)").unwrap());
     let underfull_re = UNDERFULL_VBOX_RE
         .get_or_init(|| Regex::new(r"Underfull \\vbox \(badness (\d+)\)").unwrap());
-    let line_re = LINE_HINT_RE
-        .get_or_init(|| Regex::new(r"(?:at lines?|detected at line) (\d+)").unwrap());
+    let line_re =
+        LINE_HINT_RE.get_or_init(|| Regex::new(r"(?:at lines?|detected at line) (\d+)").unwrap());
 
     let mut warnings = Vec::new();
     for raw_line in log.lines() {
@@ -126,9 +126,8 @@ fn parse_overflow_warnings(log: &str, tex_source: &str) -> Vec<LayoutOverflowWar
 
 fn parse_block_page_spans(log: &str) -> Vec<BlockPageSpan> {
     static MARKER_RE: OnceLock<Regex> = OnceLock::new();
-    let marker_re = MARKER_RE.get_or_init(|| {
-        Regex::new(r"DMW_BLOCK_(START|END):([A-Za-z0-9_\-]+):(\d+)").unwrap()
-    });
+    let marker_re = MARKER_RE
+        .get_or_init(|| Regex::new(r"DMW_BLOCK_(START|END):([A-Za-z0-9_\-]+):(\d+)").unwrap());
 
     // Tectonic runs multiple passes; whenever a previously seen block start appears again,
     // reset to keep only the final pass's page assignments.
@@ -160,7 +159,11 @@ fn parse_block_page_spans(log: &str) -> Vec<BlockPageSpan> {
         .into_iter()
         .filter_map(|block_id| {
             let start_page = *starts.get(&block_id)?;
-            let end_page = ends.get(&block_id).copied().unwrap_or(start_page).max(start_page);
+            let end_page = ends
+                .get(&block_id)
+                .copied()
+                .unwrap_or(start_page)
+                .max(start_page);
             Some(BlockPageSpan {
                 block_id,
                 start_page,
@@ -177,7 +180,8 @@ mod tests {
 
     #[test]
     fn parses_overflow_warnings_and_maps_blocks() {
-        let tex = "% @dmw:block_start id=q_1 type=question\nline 2\nline 3\n% @dmw:block_end id=q_1\n";
+        let tex =
+            "% @dmw:block_start id=q_1 type=question\nline 2\nline 3\n% @dmw:block_end id=q_1\n";
         let log = "\
 Overfull \\hbox (14.25pt too wide) in paragraph at lines 2--3
 Overfull \\vbox (6.5pt too high) detected at line 3

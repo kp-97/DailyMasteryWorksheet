@@ -84,9 +84,12 @@ fn render_worksheet_preview_returns_multimodal_images_and_telemetry_when_tectoni
             }
         }),
     );
-    let created: Value =
-        serde_json::from_str(create_resp["result"]["content"][0]["text"].as_str().unwrap())
-            .unwrap();
+    let created: Value = serde_json::from_str(
+        create_resp["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
     let ws_id = created["id"].as_str().unwrap();
 
     let preview_resp = send(
