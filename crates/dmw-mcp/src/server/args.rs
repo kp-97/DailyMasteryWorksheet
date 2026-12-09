@@ -102,6 +102,21 @@ pub(super) struct CompileWorksheetArgs {
     pub(super) interactive_forms: Option<bool>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(super) struct RenderWorksheetPreviewArgs {
+    pub(super) worksheet_id: String,
+    #[serde(default)]
+    pub(super) mode: ExportMode,
+    /// Optional 1-based page numbers to render (defaults to first 6 pages; max 6 per call).
+    #[serde(default)]
+    pub(super) pages: Option<Vec<usize>>,
+    /// Rasterization DPI (default 150, clamped to 72..=200).
+    #[serde(default)]
+    pub(super) dpi: Option<u16>,
+    #[serde(default)]
+    pub(super) interactive_forms: Option<bool>,
+}
+
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum ExportFormat {

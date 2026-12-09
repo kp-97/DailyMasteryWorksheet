@@ -9,8 +9,9 @@ use serde_json::{json, Value};
 use super::args::{
     mode_suffix, parse_args, sanitize_filename, schema_value, storage_error_json, to_value,
     AddBlockArgs, AddBlocksBatchArgs, CompileWorksheetArgs, CreateWorksheetArgs, DeleteBlockArgs,
-    ExportFormat, ExportWorksheetArgs, GetWorksheetArgs, ListWorksheetsArgs, ReorderBlocksArgs,
-    ToolCallParams, UpdateBlockArgs, UpdateWorksheetMetadataArgs, ValidateWorksheetArgs,
+    ExportFormat, ExportWorksheetArgs, GetWorksheetArgs, ListWorksheetsArgs,
+    RenderWorksheetPreviewArgs, ReorderBlocksArgs, ToolCallParams, UpdateBlockArgs,
+    UpdateWorksheetMetadataArgs, ValidateWorksheetArgs,
 };
 use super::protocol::{JsonRpcResponse, ERR_INVALID_PARAMS};
 use super::McpServer;
@@ -73,6 +74,11 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             "inputSchema": schema_value::<CompileWorksheetArgs>(),
         }),
         json!({
+            "name": "render_worksheet_preview",
+            "description": "Compile a worksheet to PDF, render selected pages as PNG images (MCP image content blocks), and return structured layout telemetry (overflow warnings, block-to-page spans, and per-page whitespace metrics) for visual inspection.",
+            "inputSchema": schema_value::<RenderWorksheetPreviewArgs>(),
+        }),
+        json!({
             "name": "export_worksheet",
             "description": "Export a worksheet as PDF, TeX, or both into output_dir.",
             "inputSchema": schema_value::<ExportWorksheetArgs>(),
@@ -91,6 +97,19 @@ impl McpServer {
         };
 
         let raw_args = call.arguments.unwrap_or_else(|| json!({}));
+
+        if call.name == "render_worksheet_preview" {
+            return match self.tool_render_worksheet_preview(raw_args) {
+                Ok((content, is_error)) => JsonRpcResponse::ok(
+                    id,
+                    json!({
+                        "content": content,
+                        "isError": is_error
+                    }),
+                ),
+                Err((code, msg)) => JsonRpcResponse::err(id, code, msg, None),
+            };
+        }
 
         let outcome: Result<(Value, bool), (i64, String)> = match call.name.as_str() {
             "list_worksheets" => self.tool_list_worksheets(raw_args),

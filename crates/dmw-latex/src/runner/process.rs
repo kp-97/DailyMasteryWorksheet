@@ -37,6 +37,7 @@ pub(super) fn run_tex_subprocess(
             cmd.arg("-X")
                 .arg("compile")
                 .arg("--untrusted")
+                .arg("--keep-logs")
                 .arg("--outdir")
                 .arg(work_dir)
                 .arg(tex_file);
@@ -82,10 +83,13 @@ pub(super) fn run_tex_subprocess(
             Ok(Some(status)) => {
                 let stdout_bytes = stdout_handle.join().unwrap_or_default();
                 let stderr_bytes = stderr_handle.join().unwrap_or_default();
+                let tex_log_path = tex_file.with_extension("log");
+                let tex_log = std::fs::read_to_string(&tex_log_path).unwrap_or_default();
                 let combined = format!(
-                    "{}\n{}",
+                    "{}\n{}\n{}",
                     String::from_utf8_lossy(&stdout_bytes),
-                    String::from_utf8_lossy(&stderr_bytes)
+                    String::from_utf8_lossy(&stderr_bytes),
+                    tex_log
                 );
                 return Ok((status.success(), combined));
             }

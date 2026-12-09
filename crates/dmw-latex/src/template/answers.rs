@@ -15,6 +15,7 @@ pub(super) fn render_answer_block(
     if a.page_break_before {
         out.push_str("\\clearpage\n");
     }
+    out.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", a.id));
     out.push_str(&format!("\\begin{{dmwanswerbox}}{{{heading}}}\n"));
     out.push_str(&format_final_answer_latex(
         &a.final_answer,
@@ -36,6 +37,7 @@ pub(super) fn render_answer_block(
         }
     }
     out.push_str("\\end{dmwanswerbox}\n");
+    out.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", a.id));
     out.push_str(&format!("% @dmw:block_end id={}\n", a.id));
     out
 }
