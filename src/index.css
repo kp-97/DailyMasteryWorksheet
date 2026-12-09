@@ -1,1 +1,62 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Dark mode token remapping for the slate/white desktop UI.
+ * Keeps all panels, modals, KaTeX previews, and form controls high-contrast
+ * while preserving crisp white paper on rendered PDF previews (.pdf-paper-surface)
+ * and dark code styling on the LaTeX source inspector (.tex-code-surface).
+ */
+html.dark {
+  --color-white: #0f172a;
+  --color-slate-50: #0b1120;
+  --color-slate-100: #1e293b;
+  --color-slate-200: #334155;
+  --color-slate-300: #475569;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #cbd5e1;
+  --color-slate-700: #e2e8f0;
+  --color-slate-800: #f1f5f9;
+  --color-slate-900: #f8fafc;
+  --color-slate-950: #ffffff;
+
+  --color-indigo-50: #1e1b4b;
+  --color-indigo-100: #312e81;
+  --color-indigo-200: #3730a3;
+  --color-indigo-700: #c7d2fe;
+
+  --color-amber-50: #451a03;
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-600: #fbbf24;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+
+  --color-rose-50: #4c0519;
+  --color-rose-100: #881337;
+  --color-rose-200: #9f1239;
+  --color-rose-500: #fb7185;
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+
+  --color-emerald-50: #022c22;
+  --color-emerald-100: #064e3b;
+  --color-emerald-200: #065f46;
+  --color-emerald-600: #34d399;
+  --color-emerald-700: #6ee7b7;
+}
+
+/* Rendered PDF canvas must always remain crisp white print paper */
+html.dark .pdf-paper-surface {
+  background-color: #ffffff !important;
+  border-color: #475569 !important;
+}
+
+/* LaTeX (.tex) source inspector stays dark in both themes */
+html.dark .tex-code-surface {
+  background-color: #020617 !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
