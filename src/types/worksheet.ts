@@ -23,6 +23,7 @@ export interface AppSettings {
   engine_preference: EnginePreference;
   custom_engine_path: string | null;
   mcp_enabled?: boolean;
+  workspace_dir?: string | null;
 }
 
 export interface WorksheetMetadata {
@@ -264,4 +265,21 @@ export interface AppInfo {
 export interface ExportBothResult {
   student_pdf_path: string;
   answer_key_pdf_path: string;
+}
+
+export interface WorkspaceInfo {
+  workspace_dir: string;
+  default_workspace_dir: string;
+  is_custom: boolean;
+}
+
+export interface WorkspaceSyncReport {
+  workspace_dir: string;
+  added_folders: number;
+  removed_folders: number;
+  added_worksheets: number;
+  updated_worksheets: number;
+  moved_worksheets: number;
+  removed_worksheets: number;
+  exported_worksheets: number;
 }

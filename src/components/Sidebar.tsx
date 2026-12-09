@@ -21,15 +21,18 @@ import {
   SidebarDragGhost,
   type ContextMenuState,
 } from "./sidebar/SidebarContextMenu";
+import { WorkspaceBar } from "./sidebar/WorkspaceBar";
 
 interface SidebarProps {
   onOpenMcpModal: () => void;
+  onOpenSettings?: () => void;
   mcpEnabled?: boolean;
   width?: number;
 }
 
 export function Sidebar({
   onOpenMcpModal,
+  onOpenSettings,
   mcpEnabled = true,
   width,
 }: SidebarProps) {
@@ -360,6 +363,8 @@ export function Sidebar({
           </div>
         )}
       </div>
+
+      <WorkspaceBar onOpenSettings={onOpenSettings} />
 
       <div className="border-t border-slate-200 p-3">
         <button

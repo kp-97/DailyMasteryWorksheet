@@ -296,6 +296,7 @@ export default function App() {
             <Sidebar
               width={paneLayout.sidebarWidth}
               onOpenMcpModal={() => setMcpModalOpen(true)}
+              onOpenSettings={() => setSettingsModalOpen(true)}
               mcpEnabled={mcpEnabled}
             />
             <PaneDivider

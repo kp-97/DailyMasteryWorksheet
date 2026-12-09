@@ -7,6 +7,7 @@ use dmw_core::schema::{Diagnostic, DiagnosticSeverity, ExportMode, WorksheetDocu
 use dmw_core::validate::{has_errors, validate_worksheet};
 use dmw_latex::runner::{compile_worksheet, CompileResult};
 use dmw_latex::template::render_worksheet_latex;
+use dmw_latex::workspace_files::{sync_compiled_outputs, sync_worksheet_tex};
 
 use crate::commands::worksheets::open_repo;
 use crate::models::{CompiledPreview, ExportBothResult};
@@ -181,8 +182,13 @@ pub(crate) async fn compile_worksheet_cmd(
     mode: ExportMode,
     interactive_forms: Option<bool>,
 ) -> CompiledPreview {
+    let doc_for_sync = doc.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        compile_worksheet(&doc, mode, interactive_forms)
+        let res = compile_worksheet(&doc, mode, interactive_forms);
+        if let Ok(repo) = open_repo() {
+            sync_compiled_outputs(&repo, &doc_for_sync, mode, &res);
+        }
+        res
     })
     .await
     .unwrap_or_else(|e| CompileResult {
@@ -400,5 +406,7 @@ pub(crate) fn import_dmw_json_cmd(source_path: String) -> Result<WorksheetDocume
         .map_err(|e| format!("Failed to read worksheet file '{source_path}': {e}"))?;
     let repo = open_repo()?;
     let doc = parse_and_prepare_imported_doc(&raw_json, |id| repo.get(id).is_ok())?;
-    repo.create(&doc).map_err(|e| e.to_string())
+    let created = repo.create(&doc).map_err(|e| e.to_string())?;
+    sync_worksheet_tex(&repo, &created);
+    Ok(created)
 }

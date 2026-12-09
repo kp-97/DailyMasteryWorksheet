@@ -4,6 +4,7 @@ use dmw_core::schema::WorksheetDocument;
 use dmw_core::validate::{has_errors, validate_worksheet};
 use dmw_latex::runner::compile_worksheet;
 use dmw_latex::template::render_worksheet_latex;
+use dmw_latex::workspace_files::{sync_compiled_outputs, sync_worksheet_tex};
 use serde_json::{json, Value};
 
 use super::args::{
@@ -172,9 +173,19 @@ impl McpServer {
 
     fn tool_create_worksheet(&self, raw_args: Value) -> Result<(Value, bool), (i64, String)> {
         let args: CreateWorksheetArgs = parse_args(raw_args)?;
+        let folder_id = match args.folder_path.as_deref() {
+            Some(path) if !path.trim().is_empty() => match self.repo.ensure_folder_path(path) {
+                Ok(fid) => fid,
+                Err(err) => return Ok((storage_error_json(&err), true)),
+            },
+            _ => None,
+        };
         let doc = WorksheetDocument::new(args.metadata, args.layout, args.blocks);
-        match self.repo.create(&doc) {
-            Ok(created) => Ok((to_value(created)?, false)),
+        match self.repo.create_in_folder(&doc, folder_id.as_deref()) {
+            Ok(created) => {
+                sync_worksheet_tex(&self.repo, &created);
+                Ok((to_value(created)?, false))
+            }
             Err(err) => Ok((storage_error_json(&err), true)),
         }
     }
@@ -190,7 +201,10 @@ impl McpServer {
             args.metadata,
             args.layout,
         ) {
-            Ok(updated) => Ok((to_value(updated)?, false)),
+            Ok(updated) => {
+                sync_worksheet_tex(&self.repo, &updated);
+                Ok((to_value(updated)?, false))
+            }
             Err(err) => Ok((storage_error_json(&err), true)),
         }
     }
@@ -203,7 +217,10 @@ impl McpServer {
             vec![args.block],
             args.index,
         ) {
-            Ok(updated) => Ok((to_value(updated)?, false)),
+            Ok(updated) => {
+                sync_worksheet_tex(&self.repo, &updated);
+                Ok((to_value(updated)?, false))
+            }
             Err(err) => Ok((storage_error_json(&err), true)),
         }
     }
@@ -216,7 +233,10 @@ impl McpServer {
             args.blocks,
             args.index,
         ) {
-            Ok(updated) => Ok((to_value(updated)?, false)),
+            Ok(updated) => {
+                sync_worksheet_tex(&self.repo, &updated);
+                Ok((to_value(updated)?, false))
+            }
             Err(err) => Ok((storage_error_json(&err), true)),
         }
     }
@@ -229,7 +249,10 @@ impl McpServer {
             &args.block_id,
             args.block,
         ) {
-            Ok(updated) => Ok((to_value(updated)?, false)),
+            Ok(updated) => {
+                sync_worksheet_tex(&self.repo, &updated);
+                Ok((to_value(updated)?, false))
+            }
             Err(err) => Ok((storage_error_json(&err), true)),
         }
     }
@@ -240,7 +263,10 @@ impl McpServer {
             .repo
             .delete_block(&args.worksheet_id, args.expected_revision, &args.block_id)
         {
-            Ok(updated) => Ok((to_value(updated)?, false)),
+            Ok(updated) => {
+                sync_worksheet_tex(&self.repo, &updated);
+                Ok((to_value(updated)?, false))
+            }
             Err(err) => Ok((storage_error_json(&err), true)),
         }
     }
@@ -251,7 +277,10 @@ impl McpServer {
             .repo
             .reorder_blocks(&args.worksheet_id, args.expected_revision, &args.block_ids)
         {
-            Ok(updated) => Ok((to_value(updated)?, false)),
+            Ok(updated) => {
+                sync_worksheet_tex(&self.repo, &updated);
+                Ok((to_value(updated)?, false))
+            }
             Err(err) => Ok((storage_error_json(&err), true)),
         }
     }
@@ -282,6 +311,7 @@ impl McpServer {
             Err(err) => return Ok((storage_error_json(&err), true)),
         };
         let result = compile_worksheet(&doc, args.mode, args.interactive_forms);
+        sync_compiled_outputs(&self.repo, &doc, args.mode, &result);
         let is_err = !result.ok;
         Ok((to_value(result)?, is_err))
     }

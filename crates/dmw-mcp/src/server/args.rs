@@ -30,6 +30,10 @@ pub(super) struct CreateWorksheetArgs {
     pub(super) layout: Option<LayoutConfig>,
     #[serde(default)]
     pub(super) blocks: Vec<Block>,
+    /// Optional relative folder path inside the mounted workspace (e.g. "Calculus/Unit 1").
+    /// Created automatically on disk if missing.
+    #[serde(default)]
+    pub(super) folder_path: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

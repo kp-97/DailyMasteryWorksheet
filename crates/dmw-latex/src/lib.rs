@@ -6,6 +6,7 @@ pub mod preview;
 pub mod runner;
 pub mod telemetry;
 pub mod template;
+pub mod workspace_files;
 
 /// Returns the crate version.
 pub fn compiler_version() -> &'static str {

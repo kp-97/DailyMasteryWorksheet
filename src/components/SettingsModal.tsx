@@ -5,14 +5,11 @@ import {
   Cpu,
   Flame,
   FolderOpen,
-  HardDrive,
   RefreshCw,
   Settings,
-  Trash2,
   X,
 } from "lucide-react";
 import {
-  clearBuildCacheCmd,
   getAppSettings,
   getEngineStatus,
   saveAppSettings,
@@ -20,6 +17,8 @@ import {
 import { isTauriRuntime } from "../lib/releases";
 import { useWorksheetStore } from "../store/useWorksheetStore";
 import type { EnginePreference, EngineStatus } from "../types/worksheet";
+import { BuildCacheCard } from "./settings/BuildCacheCard";
+import { WorkspaceMountCard } from "./settings/WorkspaceMountCard";
 
 interface SettingsModalProps {
   open: boolean;
@@ -64,16 +63,12 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     useState<EnginePreference>("auto");
   const [customEnginePath, setCustomEnginePath] = useState("");
   const [mcpEnabled, setMcpEnabled] = useState<boolean>(true);
+  const [workspaceDir, setWorkspaceDir] = useState<string | null>(null);
   const [status, setStatus] = useState<EngineStatus | null>(storeEngineStatus);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [clearingCache, setClearingCache] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{
     kind: "success" | "warning" | "error";
-    text: string;
-  } | null>(null);
-  const [cacheMessage, setCacheMessage] = useState<{
-    kind: "success" | "error";
     text: string;
   } | null>(null);
 
@@ -82,7 +77,6 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     let cancelled = false;
     setLoading(true);
     setSaveMessage(null);
-    setCacheMessage(null);
     void (async () => {
       try {
         const [settings, detected] = await Promise.all([
@@ -93,6 +87,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         setEnginePreference(settings.engine_preference);
         setCustomEnginePath(settings.custom_engine_path ?? "");
         setMcpEnabled(settings.mcp_enabled ?? true);
+        setWorkspaceDir(settings.workspace_dir ?? null);
         setStatus(detected);
         setEngineStatus(detected);
       } catch (err) {
@@ -154,6 +149,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         engine_preference: enginePreference,
         custom_engine_path: trimmedPath.length > 0 ? trimmedPath : null,
         mcp_enabled: mcpEnabled,
+        workspace_dir: workspaceDir,
       });
       setStatus(updatedStatus);
       setEngineStatus(updatedStatus);
@@ -183,29 +179,6 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
     }
   }
 
-  async function handleClearCache() {
-    setClearingCache(true);
-    setCacheMessage(null);
-    try {
-      const clearedCount = await clearBuildCacheCmd();
-      setCacheMessage({
-        kind: "success",
-        text:
-          clearedCount === 1
-            ? "Cleared 1 cached build."
-            : `Cleared ${clearedCount} cached builds.`,
-      });
-    } catch (err) {
-      setCacheMessage({
-        kind: "error",
-        text:
-          err instanceof Error ? err.message : "Failed to clear build cache.",
-      });
-    } finally {
-      setClearingCache(false);
-    }
-  }
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
@@ -219,7 +192,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
           <div className="flex items-center gap-2">
             <Settings className="h-4 w-4 text-slate-700" />
             <h2 className="text-sm font-semibold text-slate-900">
-              LaTeX Engine &amp; Cache Settings
+              Workspace, LaTeX Engine &amp; Cache Settings
             </h2>
           </div>
           <button
@@ -233,6 +206,8 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
         </div>
 
         <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5">
+          <WorkspaceMountCard onWorkspaceDirChanged={setWorkspaceDir} />
+
           {/* Engine Preference */}
           <div>
             <label
@@ -396,69 +371,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
             )}
           </div>
 
-          {/* Build Cache Section */}
-          <div className="rounded-lg border border-slate-200 p-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-slate-700" />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900">
-                    Build &amp; Engine Cache
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Compiled PDFs are cached by content hash to speed up
-                    previews. Clearing the build cache forces fresh
-                    recompilation without deleting Tectonic package bundles.
-                  </p>
-                  {status && (
-                    <div className="mt-2 space-y-1 text-[11px] text-slate-600">
-                      <div className="break-all">
-                        <span className="font-medium text-slate-700">
-                          Builds:{" "}
-                        </span>
-                        <span className="font-mono">{status.builds_dir}</span>
-                      </div>
-                      <div className="break-all">
-                        <span className="font-medium text-slate-700">
-                          Tectonic cache:{" "}
-                        </span>
-                        <span className="font-mono">
-                          {status.tectonic_cache_dir}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                disabled={clearingCache}
-                onClick={() => void handleClearCache()}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {clearingCache ? "Clearing..." : "Clear Build Cache"}
-              </button>
-            </div>
-
-            {cacheMessage && (
-              <div
-                className={`mt-3 flex items-center gap-2 rounded-md px-3 py-2 text-xs ${
-                  cacheMessage.kind === "success"
-                    ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
-                    : "bg-rose-50 text-rose-800 ring-1 ring-rose-200"
-                }`}
-              >
-                {cacheMessage.kind === "success" ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                ) : (
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                )}
-                <span>{cacheMessage.text}</span>
-              </div>
-            )}
-          </div>
+          <BuildCacheCard status={status} />
         </div>
 
         <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-3">

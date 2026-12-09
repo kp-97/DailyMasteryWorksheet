@@ -17,6 +17,11 @@ pub fn default_db_path() -> PathBuf {
     app_data_dir().join("worksheets.db")
 }
 
+/// Returns the default mounted workspace directory (`<app_data_dir>/workspace`).
+pub fn default_workspace_dir() -> PathBuf {
+    app_data_dir().join("workspace")
+}
+
 pub fn builds_dir() -> PathBuf {
     app_data_dir().join("builds")
 }

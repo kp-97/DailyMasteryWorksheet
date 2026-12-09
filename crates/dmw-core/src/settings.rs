@@ -31,6 +31,10 @@ pub struct AppSettings {
     /// Master toggle controlling whether AI agents (both stdio and HTTP MCP) are permitted.
     #[serde(default = "default_true")]
     pub mcp_enabled: bool,
+    /// Optional custom local workspace folder mounted for 1:1 `.dmw.json`, `.tex`, and `.pdf` sync.
+    /// When `None`, defaults to `<app_data_dir>/workspace`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_dir: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -39,16 +43,22 @@ impl Default for AppSettings {
             engine_preference: EnginePreference::Auto,
             custom_engine_path: None,
             mcp_enabled: true,
+            workspace_dir: None,
         }
     }
 }
 
 impl AppSettings {
-    /// Returns a normalized copy where an empty or whitespace-only `custom_engine_path`
-    /// is converted to `None`.
+    /// Returns a normalized copy where empty or whitespace-only paths are converted to `None`.
     pub fn normalized(&self) -> Self {
         let custom_engine_path = self
             .custom_engine_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let workspace_dir = self
+            .workspace_dir
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -57,6 +67,7 @@ impl AppSettings {
             engine_preference: self.engine_preference,
             custom_engine_path,
             mcp_enabled: self.mcp_enabled,
+            workspace_dir,
         }
     }
 }
@@ -143,6 +154,7 @@ mod tests {
             engine_preference: EnginePreference::XeLaTeX,
             custom_engine_path: Some("  /usr/local/bin/xelatex  ".to_string()),
             mcp_enabled: false,
+            workspace_dir: Some("  /tmp/my-worksheets  ".to_string()),
         };
 
         save_settings_to(&path, &input).expect("save settings");
@@ -154,6 +166,7 @@ mod tests {
             Some("/usr/local/bin/xelatex")
         );
         assert!(!loaded.mcp_enabled);
+        assert_eq!(loaded.workspace_dir.as_deref(), Some("/tmp/my-worksheets"));
     }
 
     #[test]
@@ -165,6 +178,7 @@ mod tests {
             engine_preference: EnginePreference::LuaLaTeX,
             custom_engine_path: Some("   ".to_string()),
             mcp_enabled: true,
+            workspace_dir: Some("   ".to_string()),
         };
 
         save_settings_to(&path, &input).expect("save settings");
@@ -172,5 +186,6 @@ mod tests {
 
         assert_eq!(loaded.engine_preference, EnginePreference::LuaLaTeX);
         assert_eq!(loaded.custom_engine_path, None);
+        assert_eq!(loaded.workspace_dir, None);
     }
 }

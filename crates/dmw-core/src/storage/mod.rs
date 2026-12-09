@@ -1,14 +1,22 @@
 mod folders;
+pub mod fs_helpers;
 mod library;
 mod worksheets;
+mod workspace_scan;
+mod workspace_sync;
 
+pub use fs_helpers::{slugify_worksheet_stem, COMPANION_SUFFIXES};
 pub use library::prepare_library_block_for_insert;
+pub use workspace_sync::{WorkspaceInfo, WorkspaceSyncReport};
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::Connection;
 use thiserror::Error;
+
+use crate::paths::app_data_dir;
+use crate::settings::load_settings_from;
 
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -43,7 +51,9 @@ impl WorksheetRepository {
     pub fn open<P: AsRef<Path>>(db_path: P) -> StorageResult<Self> {
         let path = db_path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
         }
         let repo = Self { db_path: path };
         repo.init_schema()?;
@@ -52,6 +62,34 @@ impl WorksheetRepository {
 
     pub fn db_path(&self) -> &Path {
         &self.db_path
+    }
+
+    /// Base data directory associated with this repository (`db_path.parent()`).
+    pub fn data_dir(&self) -> PathBuf {
+        self.db_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(app_data_dir)
+    }
+
+    /// Path to `settings.json` associated with this repository.
+    pub fn settings_path(&self) -> PathBuf {
+        self.data_dir().join("settings.json")
+    }
+
+    /// Default workspace directory (`<data_dir>/workspace`) when no custom folder is mounted.
+    pub fn default_workspace_root(&self) -> PathBuf {
+        self.data_dir().join("workspace")
+    }
+
+    /// Active mounted workspace root directory (configured `workspace_dir` or `<data_dir>/workspace`).
+    pub fn workspace_root(&self) -> PathBuf {
+        let settings = load_settings_from(&self.settings_path());
+        settings
+            .workspace_dir
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.default_workspace_root())
     }
 
     pub(super) fn connect(&self) -> StorageResult<Connection> {
@@ -69,18 +107,21 @@ impl WorksheetRepository {
                 id          TEXT PRIMARY KEY,
                 name        TEXT NOT NULL,
                 parent_id   TEXT,
-                created_at  TEXT NOT NULL
+                created_at  TEXT NOT NULL,
+                rel_path    TEXT
             );
             CREATE TABLE IF NOT EXISTS worksheets (
-                id          TEXT PRIMARY KEY,
-                title       TEXT NOT NULL,
-                subject     TEXT NOT NULL DEFAULT '',
-                tags_json   TEXT NOT NULL DEFAULT '[]',
-                revision    INTEGER NOT NULL DEFAULT 1,
-                doc_json    TEXT NOT NULL,
-                created_at  TEXT NOT NULL,
-                updated_at  TEXT NOT NULL,
-                folder_id   TEXT
+                id            TEXT PRIMARY KEY,
+                title         TEXT NOT NULL,
+                subject       TEXT NOT NULL DEFAULT '',
+                tags_json     TEXT NOT NULL DEFAULT '[]',
+                revision      INTEGER NOT NULL DEFAULT 1,
+                doc_json      TEXT NOT NULL,
+                created_at    TEXT NOT NULL,
+                updated_at    TEXT NOT NULL,
+                folder_id     TEXT,
+                file_stem     TEXT,
+                file_mtime_ms INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_worksheets_updated
                 ON worksheets(updated_at DESC);
@@ -99,47 +140,16 @@ impl WorksheetRepository {
                 ON library_blocks(updated_at DESC);",
         )?;
 
-        let has_parent_id = {
-            let mut stmt = conn.prepare("PRAGMA table_info(folders)")?;
-            let mut rows = stmt.query([])?;
-            let mut found = false;
-            while let Some(row) = rows.next()? {
-                let col_name: String = row.get(1)?;
-                if col_name == "parent_id" {
-                    found = true;
-                    break;
-                }
-            }
-            found
-        };
-
-        if !has_parent_id {
-            conn.execute("ALTER TABLE folders ADD COLUMN parent_id TEXT", [])?;
-        }
-
+        ensure_column(&conn, "folders", "parent_id", "TEXT")?;
+        ensure_column(&conn, "folders", "rel_path", "TEXT")?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_folders_parent ON folders(parent_id)",
             [],
         )?;
 
-        let has_folder_id = {
-            let mut stmt = conn.prepare("PRAGMA table_info(worksheets)")?;
-            let mut rows = stmt.query([])?;
-            let mut found = false;
-            while let Some(row) = rows.next()? {
-                let col_name: String = row.get(1)?;
-                if col_name == "folder_id" {
-                    found = true;
-                    break;
-                }
-            }
-            found
-        };
-
-        if !has_folder_id {
-            conn.execute("ALTER TABLE worksheets ADD COLUMN folder_id TEXT", [])?;
-        }
-
+        ensure_column(&conn, "worksheets", "folder_id", "TEXT")?;
+        ensure_column(&conn, "worksheets", "file_stem", "TEXT")?;
+        ensure_column(&conn, "worksheets", "file_mtime_ms", "INTEGER")?;
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_worksheets_folder ON worksheets(folder_id)",
             [],
@@ -147,4 +157,32 @@ impl WorksheetRepository {
 
         Ok(())
     }
+}
+
+fn ensure_column(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    col_type: &str,
+) -> StorageResult<()> {
+    let exists = {
+        let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+        let mut rows = stmt.query([])?;
+        let mut found = false;
+        while let Some(row) = rows.next()? {
+            let col_name: String = row.get(1)?;
+            if col_name == column {
+                found = true;
+                break;
+            }
+        }
+        found
+    };
+    if !exists {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} {col_type}"),
+            [],
+        )?;
+    }
+    Ok(())
 }

@@ -37,6 +37,11 @@ export {
   testMcpConnectionCmd,
 } from "./api/system";
 export {
+  getWorkspaceInfo,
+  mountWorkspaceCmd,
+  syncWorkspaceCmd,
+} from "./api/workspace";
+export {
   createWorksheet,
   deleteWorksheet,
   duplicateWorksheet,
