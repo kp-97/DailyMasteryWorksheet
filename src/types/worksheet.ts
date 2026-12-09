@@ -5,6 +5,16 @@ export type CalloutKind = "tip" | "pitfall";
 export type Difficulty = "foundational" | "standard" | "challenge";
 export type WorkspaceKind = "blank" | "lined" | "grid" | "short_answer" | "none";
 export type DiagramKind = "tikz" | "svg" | "image";
+export type DiagramPlacement = "above" | "below" | "beside";
+
+export interface EmbeddedDiagram {
+  kind: DiagramKind;
+  source: string;
+  placement: DiagramPlacement;
+  width_fraction: number;
+  caption?: string | null;
+  alt_text?: string | null;
+}
 export type Alignment = "center" | "left" | "right";
 export type DiagnosticSeverity = "error" | "warning";
 export type EnginePreference = "auto" | "tectonic" | "xelatex" | "lualatex";
@@ -59,6 +69,7 @@ export interface SectionBlock {
   title: string;
   description?: string | null;
   page_break_before: boolean;
+  diagrams?: EmbeddedDiagram[];
 }
 
 export interface NotationItem {
@@ -74,6 +85,7 @@ export interface DefinitionBlock {
   intuition?: string | null;
   notation: NotationItem[];
   page_break_before?: boolean;
+  diagrams?: EmbeddedDiagram[];
 }
 
 export interface Callout {
@@ -89,6 +101,7 @@ export interface ExplanationBlock {
   steps: string[];
   callout?: Callout | null;
   page_break_before?: boolean;
+  diagrams?: EmbeddedDiagram[];
 }
 
 export interface WorkspaceConfig {
@@ -113,6 +126,7 @@ export interface QuestionBlock {
   workspace?: WorkspaceConfig | null;
   fillable: boolean;
   page_break_before?: boolean;
+  diagrams?: EmbeddedDiagram[];
 }
 
 export interface AnswerBlock {
@@ -123,6 +137,7 @@ export interface AnswerBlock {
   steps: string[];
   notes?: string | null;
   page_break_before?: boolean;
+  diagrams?: EmbeddedDiagram[];
 }
 
 export interface DiagramBlock {

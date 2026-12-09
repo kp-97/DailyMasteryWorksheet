@@ -17,25 +17,26 @@ pub(super) fn render_answer_block(
     }
     out.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", a.id));
     out.push_str(&format!("\\begin{{dmwanswerbox}}{{{heading}}}\n"));
-    out.push_str(&format_final_answer_latex(
-        &a.final_answer,
-        parts_on_new_line,
-    ));
+    let mut ans_body = format_final_answer_latex(&a.final_answer, parts_on_new_line);
     if !a.steps.is_empty() {
-        out.push_str("\\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=4pt]\n");
+        ans_body.push_str("\\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=4pt]\n");
         for step in &a.steps {
-            out.push_str(&format!("  \\item {}\n", escape_latex_math_aware(step)));
+            ans_body.push_str(&format!("  \\item {}\n", escape_latex_math_aware(step)));
         }
-        out.push_str("\\end{enumerate}\n");
+        ans_body.push_str("\\end{enumerate}\n");
     }
     if let Some(notes) = &a.notes {
         if !notes.trim().is_empty() {
-            out.push_str(&format!(
+            ans_body.push_str(&format!(
                 "\\vspace{{2pt}}{{\\small\\color{{dmwMuted}}\\textit{{Note: {}}}}}\n",
                 escape_latex_math_aware(notes)
             ));
         }
     }
+    out.push_str(&super::blocks::wrap_with_embedded_diagrams(
+        &ans_body,
+        &a.diagrams,
+    ));
     out.push_str("\\end{dmwanswerbox}\n");
     out.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", a.id));
     out.push_str(&format!("% @dmw:block_end id={}\n", a.id));

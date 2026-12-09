@@ -33,6 +33,7 @@ fn sample_doc() -> WorksheetDocument {
                 intuition: Some("Bring down the exponent and subtract 1.".to_string()),
                 notation: vec![],
                 page_break_before: false,
+                diagrams: vec![],
             }),
             Block::Question(QuestionBlock {
                 id: "q_1".to_string(),
@@ -47,6 +48,7 @@ fn sample_doc() -> WorksheetDocument {
                 }),
                 fillable: true,
                 page_break_before: false,
+                diagrams: vec![],
             }),
             Block::Answer(AnswerBlock {
                 id: "a_1".to_string(),
@@ -55,6 +57,7 @@ fn sample_doc() -> WorksheetDocument {
                 steps: vec!["Apply the power rule to each term.".to_string()],
                 notes: None,
                 page_break_before: false,
+                diagrams: vec![],
             }),
         ],
     )
@@ -81,6 +84,7 @@ fn student_mode_omits_answer_only_sections_and_answer_blocks() {
             title: "Answer Key".to_string(),
             description: Some("Educator solutions".to_string()),
             page_break_before: false,
+            diagrams: vec![],
         }),
     );
 
@@ -250,6 +254,7 @@ fn page_break_before_emits_clearpage_for_non_section_blocks() {
         steps: vec![],
         callout: None,
         page_break_before: true,
+        diagrams: vec![],
     }));
     doc.blocks.push(Block::Diagram(DiagramBlock {
         id: "diag_1".to_string(),

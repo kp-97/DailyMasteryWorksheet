@@ -33,6 +33,7 @@ fn sample_doc() -> WorksheetDocument {
                 workspace: None,
                 fillable: true,
                 page_break_before: false,
+                diagrams: vec![],
             }),
             Block::Answer(AnswerBlock {
                 id: "a_01".to_string(),
@@ -41,6 +42,7 @@ fn sample_doc() -> WorksheetDocument {
                 steps: vec![],
                 notes: None,
                 page_break_before: false,
+                diagrams: vec![],
             }),
         ],
     )

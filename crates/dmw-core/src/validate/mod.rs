@@ -293,6 +293,81 @@ pub fn validate_worksheet(doc: &WorksheetDocument) -> Vec<Diagnostic> {
                 }
             }
         }
+
+        // Validate any embedded diagrams attached to this block
+        for (idx, ed) in block.embedded_diagrams().iter().enumerate() {
+            let field_prefix = format!("diagrams[{idx}]");
+            if ed.source.trim().is_empty() {
+                diagnostics.push(Diagnostic {
+                    block_id: bid.clone(),
+                    severity: DiagnosticSeverity::Error,
+                    message: format!("Embedded diagram #{idx} source cannot be empty."),
+                    tex_line: None,
+                    hint: None,
+                });
+            }
+            if !(0.2..=1.0).contains(&ed.width_fraction) {
+                diagnostics.push(Diagnostic {
+                    block_id: bid.clone(),
+                    severity: DiagnosticSeverity::Error,
+                    message: format!(
+                        "Embedded diagram #{idx} width_fraction ({}) must be between 0.2 and 1.0.",
+                        ed.width_fraction
+                    ),
+                    tex_line: None,
+                    hint: None,
+                });
+            }
+            match ed.kind {
+                DiagramKind::Tikz => {
+                    check_forbidden_primitives(
+                        bid.as_deref(),
+                        &format!("{field_prefix}.source"),
+                        &ed.source,
+                        &mut diagnostics,
+                    );
+                }
+                DiagramKind::Svg => {
+                    if !crate::assets::is_inline_svg(&ed.source)
+                        && (ed.source.contains("..")
+                            || ed.source.starts_with('/')
+                            || ed.source.starts_with('\\')
+                            || ed.source.contains(":\\"))
+                    {
+                        diagnostics.push(Diagnostic {
+                            block_id: bid.clone(),
+                            severity: DiagnosticSeverity::Error,
+                            message: "Embedded diagram asset path must be relative and cannot contain '..'.".to_string(),
+                            tex_line: None,
+                            hint: Some("Store assets inside the worksheet asset folder or provide inline <svg> markup.".to_string()),
+                        });
+                    }
+                }
+                DiagramKind::Image => {
+                    if ed.source.contains("..")
+                        || ed.source.starts_with('/')
+                        || ed.source.starts_with('\\')
+                        || ed.source.contains(":\\")
+                    {
+                        diagnostics.push(Diagnostic {
+                            block_id: bid.clone(),
+                            severity: DiagnosticSeverity::Error,
+                            message: "Embedded diagram asset path must be relative and cannot contain '..'.".to_string(),
+                            tex_line: None,
+                            hint: Some("Store assets inside the worksheet asset folder and reference by filename.".to_string()),
+                        });
+                    }
+                }
+            }
+            if let Some(cap) = &ed.caption {
+                check_text_safety(
+                    bid.as_deref(),
+                    &format!("{field_prefix}.caption"),
+                    cap,
+                    &mut diagnostics,
+                );
+            }
+        }
     }
 
     diagnostics

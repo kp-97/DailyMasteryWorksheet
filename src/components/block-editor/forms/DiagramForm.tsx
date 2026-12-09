@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Image as ImageIcon, Upload } from "lucide-react";
+import { Image as ImageIcon, Pencil, Upload } from "lucide-react";
+import { DrawingCanvasModal } from "../DrawingCanvasModal";
 import {
   importDiagramAsset,
   readDiagramAssetPreview,
@@ -30,7 +31,29 @@ export function DiagramForm({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [canvasOpen, setCanvasOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSaveCanvasSvg = async (svgMarkup: string) => {
+    setUploadError(null);
+    try {
+      const base64 = btoa(unescape(encodeURIComponent(svgMarkup)));
+      const imported = await saveDiagramAssetBytes(
+        worksheetId,
+        `${block.id}_sketch`,
+        "svg",
+        base64
+      );
+      setPreviewUrl(imported.data_url || null);
+      onChange({
+        ...block,
+        kind: "svg",
+        source: imported.filename,
+      });
+    } catch (err) {
+      setUploadError(String(err));
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -186,15 +209,25 @@ export function DiagramForm({
             <code>.jpg</code> (SVGs auto-convert to crisp vector PDF)
           </span>
         </div>
-        <button
-          type="button"
-          disabled={uploading}
-          onClick={handleUploadClick}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50"
-        >
-          <Upload className="h-3 w-3" />
-          {uploading ? "Uploading..." : "Upload Image / SVG"}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCanvasOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 shadow-2xs transition hover:bg-indigo-100"
+          >
+            <Pencil className="h-3 w-3" />
+            Draw Diagram
+          </button>
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={handleUploadClick}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Upload className="h-3 w-3" />
+            {uploading ? "Uploading..." : "Upload Image / SVG"}
+          </button>
+        </div>
         <input
           ref={fileInputRef}
           type="file"
@@ -254,6 +287,11 @@ export function DiagramForm({
           className="mt-1 w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800"
         />
       </label>
+      <DrawingCanvasModal
+        open={canvasOpen}
+        onClose={() => setCanvasOpen(false)}
+        onSaveSvg={handleSaveCanvasSvg}
+      />
     </div>
   );
 }

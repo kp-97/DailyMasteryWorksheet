@@ -1,6 +1,7 @@
 use dmw_core::assets::save_asset_bytes;
 use dmw_core::schema::{
-    Alignment, Block, DiagramBlock, DiagramKind, ExportMode, WorksheetDocument, WorksheetMetadata,
+    Alignment, AnswerBlock, Block, DiagramBlock, DiagramKind, DiagramPlacement, EmbeddedDiagram,
+    ExportMode, QuestionBlock, WorksheetDocument, WorksheetMetadata,
 };
 use dmw_latex::assets::{
     convert_svg_bytes_to_pdf, diagram_staged_filename, stage_worksheet_assets,
@@ -94,4 +95,91 @@ fn stages_svg_as_pdf_and_png_as_png_and_renders_matching_tex() {
     let inline_name = diagram_staged_filename(DiagramKind::Svg, minimal_svg()).unwrap();
     assert!(inline_name.starts_with("inline_svg_"));
     assert!(inline_name.ends_with(".pdf"));
+}
+
+#[test]
+fn embedded_diagrams_render_above_beside_below_and_stage_inline_svg() {
+    let doc = WorksheetDocument::new(
+        WorksheetMetadata {
+            title: "Embedded Diagrams".to_string(),
+            subtitle: None,
+            subject: "Physics".to_string(),
+            tags: vec![],
+            author: None,
+            date: None,
+            show_student_header: false,
+            duration: None,
+            instructions: None,
+            header_left: None,
+            header_center: None,
+            header_right: None,
+            footer_left: None,
+            footer_center: None,
+            footer_right: None,
+        },
+        None,
+        vec![
+            Block::Question(QuestionBlock {
+                id: "q_emb".to_string(),
+                prompt: "Find the hypotenuse of the right triangle.".to_string(),
+                parts: vec![],
+                difficulty: None,
+                points: Some(4),
+                workspace: None,
+                fillable: false,
+                page_break_before: false,
+                diagrams: vec![
+                    EmbeddedDiagram {
+                        kind: DiagramKind::Svg,
+                        source: minimal_svg().to_string(),
+                        placement: DiagramPlacement::Beside,
+                        width_fraction: 0.35,
+                        caption: Some("Right triangle".to_string()),
+                        alt_text: None,
+                    },
+                    EmbeddedDiagram {
+                        kind: DiagramKind::Tikz,
+                        source: "\\begin{tikzpicture}\\draw (0,0) -- (1,0);\\end{tikzpicture}"
+                            .to_string(),
+                        placement: DiagramPlacement::Above,
+                        width_fraction: 0.5,
+                        caption: None,
+                        alt_text: None,
+                    },
+                ],
+            }),
+            Block::Answer(AnswerBlock {
+                id: "a_emb".to_string(),
+                question_id: Some("q_emb".to_string()),
+                final_answer: "$c = 5$".to_string(),
+                steps: vec![],
+                notes: None,
+                page_break_before: false,
+                diagrams: vec![EmbeddedDiagram {
+                    kind: DiagramKind::Svg,
+                    source: minimal_svg().to_string(),
+                    placement: DiagramPlacement::Below,
+                    width_fraction: 0.45,
+                    caption: Some("Solution sketch".to_string()),
+                    alt_text: None,
+                }],
+            }),
+        ],
+    );
+
+    let student_tex = render_worksheet_latex(&doc, ExportMode::Student, Some(false)).unwrap();
+    assert!(student_tex.contains("\\begin{minipage}[t]{0.61\\linewidth}"));
+    assert!(student_tex.contains("\\begin{minipage}[t]{0.35\\linewidth}"));
+    assert!(student_tex.contains("inline_svg_"));
+    assert!(student_tex.contains("\\begin{tikzpicture}\\draw (0,0) -- (1,0);\\end{tikzpicture}"));
+
+    let answer_tex =
+        render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, Some(false)).unwrap();
+    assert!(answer_tex.contains("Solution sketch"));
+
+    let tmp_build = tempdir().unwrap();
+    let diags = stage_worksheet_assets(&doc, tmp_build.path());
+    assert!(diags.is_empty(), "unexpected diagnostics: {diags:?}");
+    let expected_name = diagram_staged_filename(DiagramKind::Svg, minimal_svg()).unwrap();
+    assert!(tmp_build.path().join(expected_name).is_file());
 }

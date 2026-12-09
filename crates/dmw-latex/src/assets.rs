@@ -72,7 +72,8 @@ pub struct DiagramAssetRef {
     pub source: String,
 }
 
-/// Collects all non-TikZ diagram asset references across a worksheet.
+/// Collects all non-TikZ diagram asset references across a worksheet
+/// (both standalone `DiagramBlock`s and `EmbeddedDiagram`s attached to any block).
 pub fn collect_diagram_assets(doc: &WorksheetDocument) -> Vec<DiagramAssetRef> {
     let mut refs = Vec::new();
     for block in &doc.blocks {
@@ -82,6 +83,15 @@ pub fn collect_diagram_assets(doc: &WorksheetDocument) -> Vec<DiagramAssetRef> {
                     block_id: dg.id.clone(),
                     kind: dg.kind,
                     source: dg.source.clone(),
+                });
+            }
+        }
+        for ed in block.embedded_diagrams() {
+            if ed.kind != DiagramKind::Tikz {
+                refs.push(DiagramAssetRef {
+                    block_id: block.id().to_string(),
+                    kind: ed.kind,
+                    source: ed.source.clone(),
                 });
             }
         }

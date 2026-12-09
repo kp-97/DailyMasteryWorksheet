@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Block, Diagnostic } from "../../types/worksheet";
 import { BLOCK_META, blockSummaryLine } from "./blockFactory";
+import { EmbeddedDiagramsEditor } from "./EmbeddedDiagramsEditor";
 import { AnswerForm } from "./forms/AnswerForm";
 import { DefinitionForm } from "./forms/DefinitionForm";
 import { DiagramForm } from "./forms/DiagramForm";
@@ -281,6 +282,14 @@ export function BlockCard({
                 worksheetId={worksheetId}
                 block={block}
                 onChange={onUpdate}
+              />
+            )}
+            {block.type !== "diagram" && (
+              <EmbeddedDiagramsEditor
+                worksheetId={worksheetId}
+                blockId={block.id}
+                diagrams={block.diagrams ?? []}
+                onChange={(diagrams) => onUpdate({ ...block, diagrams })}
               />
             )}
           </div>

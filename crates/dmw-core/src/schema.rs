@@ -216,6 +216,51 @@ impl Block {
             Block::Diagram(b) => b.page_break_before,
         }
     }
+
+    pub fn embedded_diagrams(&self) -> &[EmbeddedDiagram] {
+        match self {
+            Block::Section(b) => &b.diagrams,
+            Block::Definition(b) => &b.diagrams,
+            Block::Explanation(b) => &b.diagrams,
+            Block::Question(b) => &b.diagrams,
+            Block::Answer(b) => &b.diagrams,
+            Block::Diagram(_) => &[],
+        }
+    }
+
+    pub fn embedded_diagrams_mut(&mut self) -> Option<&mut Vec<EmbeddedDiagram>> {
+        match self {
+            Block::Section(b) => Some(&mut b.diagrams),
+            Block::Definition(b) => Some(&mut b.diagrams),
+            Block::Explanation(b) => Some(&mut b.diagrams),
+            Block::Question(b) => Some(&mut b.diagrams),
+            Block::Answer(b) => Some(&mut b.diagrams),
+            Block::Diagram(_) => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DiagramPlacement {
+    Above,
+    #[default]
+    Below,
+    Beside,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+pub struct EmbeddedDiagram {
+    pub kind: DiagramKind,
+    pub source: String,
+    #[serde(default)]
+    pub placement: DiagramPlacement,
+    #[serde(default = "default_embedded_width_fraction")]
+    pub width_fraction: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alt_text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -226,6 +271,8 @@ pub struct SectionBlock {
     pub description: Option<String>,
     #[serde(default)]
     pub page_break_before: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagrams: Vec<EmbeddedDiagram>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -245,6 +292,8 @@ pub struct DefinitionBlock {
     pub notation: Vec<NotationItem>,
     #[serde(default)]
     pub page_break_before: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagrams: Vec<EmbeddedDiagram>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -271,6 +320,8 @@ pub struct ExplanationBlock {
     pub callout: Option<Callout>,
     #[serde(default)]
     pub page_break_before: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagrams: Vec<EmbeddedDiagram>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -339,6 +390,8 @@ pub struct QuestionBlock {
     pub fillable: bool,
     #[serde(default)]
     pub page_break_before: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagrams: Vec<EmbeddedDiagram>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
@@ -353,6 +406,8 @@ pub struct AnswerBlock {
     pub notes: Option<String>,
     #[serde(default)]
     pub page_break_before: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagrams: Vec<EmbeddedDiagram>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -448,4 +503,8 @@ fn default_accent_color() -> String {
 
 fn default_width_fraction() -> f32 {
     0.75
+}
+
+fn default_embedded_width_fraction() -> f32 {
+    0.55
 }

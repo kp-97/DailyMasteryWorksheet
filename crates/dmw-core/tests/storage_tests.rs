@@ -45,6 +45,7 @@ fn crud_and_optimistic_concurrency() {
                     title: "Part I".to_string(),
                     description: None,
                     page_break_before: false,
+                    diagrams: vec![],
                 }),
                 Block::Question(QuestionBlock {
                     id: "q_1".to_string(),
@@ -55,6 +56,7 @@ fn crud_and_optimistic_concurrency() {
                     workspace: None,
                     fillable: true,
                     page_break_before: false,
+                    diagrams: vec![],
                 }),
             ],
             None,

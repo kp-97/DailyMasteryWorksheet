@@ -63,6 +63,7 @@ fn e2e_compiles_fillable_student_pdf_and_static_answer_key_when_tectonic_availab
                 intuition: Some("Derived from the product rule for derivatives.".to_string()),
                 notation: vec![],
                 page_break_before: false,
+                diagrams: vec![],
             }),
             Block::Question(QuestionBlock {
                 id: "q_01".to_string(),
@@ -77,6 +78,7 @@ fn e2e_compiles_fillable_student_pdf_and_static_answer_key_when_tectonic_availab
                 }),
                 fillable: true,
                 page_break_before: false,
+                diagrams: vec![],
             }),
             Block::Question(QuestionBlock {
                 id: "q_02".to_string(),
@@ -91,6 +93,7 @@ fn e2e_compiles_fillable_student_pdf_and_static_answer_key_when_tectonic_availab
                 }),
                 fillable: true,
                 page_break_before: false,
+                diagrams: vec![],
             }),
             Block::Diagram(DiagramBlock {
                 id: "diag_01".to_string(),
@@ -109,6 +112,7 @@ fn e2e_compiles_fillable_student_pdf_and_static_answer_key_when_tectonic_availab
                 steps: vec!["Let $u = x$, $dv = e^x\\,dx$.".to_string()],
                 notes: None,
                 page_break_before: false,
+                diagrams: vec![],
             }),
         ],
     );
