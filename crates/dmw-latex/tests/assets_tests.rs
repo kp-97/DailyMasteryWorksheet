@@ -50,8 +50,7 @@ fn stages_svg_as_pdf_and_png_as_png_and_renders_matching_tex() {
         vec![],
     );
 
-    let svg_asset =
-        save_asset_bytes(&doc.id, "triangle", "svg", minimal_svg().as_bytes()).unwrap();
+    let svg_asset = save_asset_bytes(&doc.id, "triangle", "svg", minimal_svg().as_bytes()).unwrap();
     let png_asset =
         save_asset_bytes(&doc.id, "photo", "png", &[137, 80, 78, 71, 13, 10, 26, 10]).unwrap();
 

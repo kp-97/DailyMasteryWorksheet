@@ -2,6 +2,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -38,6 +39,7 @@ export interface BlockCardProps {
   onUpdate: (nextBlock: Block) => void;
   onMove: (delta: -1 | 1) => void;
   onDuplicate: () => void;
+  onSaveToLibrary: () => void;
   onDelete: () => void;
 }
 
@@ -59,6 +61,7 @@ export function BlockCard({
   onUpdate,
   onMove,
   onDuplicate,
+  onSaveToLibrary,
   onDelete,
 }: BlockCardProps) {
   const meta = BLOCK_META[block.type];
@@ -177,6 +180,14 @@ export function BlockCard({
                 <Eye className="h-3.5 w-3.5" />
               </button>
             )}
+            <button
+              type="button"
+              title="Save block to reusable library"
+              onClick={onSaveToLibrary}
+              className="rounded p-1 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               title="Move up"

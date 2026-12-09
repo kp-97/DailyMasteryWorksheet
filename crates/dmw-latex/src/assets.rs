@@ -1,9 +1,7 @@
 use std::path::Path;
 
 use dmw_core::assets::{is_inline_svg, resolve_worksheet_asset};
-use dmw_core::schema::{
-    Block, Diagnostic, DiagnosticSeverity, DiagramKind, WorksheetDocument,
-};
+use dmw_core::schema::{Block, Diagnostic, DiagnosticSeverity, DiagramKind, WorksheetDocument};
 use sha2::{Digest, Sha256};
 
 /// Returns the staged filename that LaTeX `\includegraphics` should reference for
@@ -126,10 +124,7 @@ pub fn compute_assets_fingerprint(doc: &WorksheetDocument) -> String {
 
 /// Stages all diagram assets referenced by `doc` into `build_tmp_dir`, converting
 /// `.svg` files and inline `<svg>` markup to vector `.pdf` files via `svg2pdf`.
-pub fn stage_worksheet_assets(
-    doc: &WorksheetDocument,
-    build_tmp_dir: &Path,
-) -> Vec<Diagnostic> {
+pub fn stage_worksheet_assets(doc: &WorksheetDocument, build_tmp_dir: &Path) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let refs = collect_diagram_assets(doc);
 
@@ -221,7 +216,10 @@ pub fn stage_worksheet_assets(
                         diagnostics.push(Diagnostic {
                             block_id: Some(item.block_id.clone()),
                             severity: DiagnosticSeverity::Error,
-                            message: format!("Failed to stage converted PDF for '{}': {err}", item.source),
+                            message: format!(
+                                "Failed to stage converted PDF for '{}': {err}",
+                                item.source
+                            ),
                             tex_line: None,
                             hint: None,
                         });

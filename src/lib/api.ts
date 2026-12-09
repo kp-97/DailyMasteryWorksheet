@@ -1,4 +1,10 @@
 export {
+  deleteLibraryBlock,
+  listLibraryBlocks,
+  prepareLibraryBlockInsert,
+  saveBlockToLibrary,
+} from "./api/library";
+export {
   importDiagramAsset,
   readDiagramAssetPreview,
   saveDiagramAssetBytes,

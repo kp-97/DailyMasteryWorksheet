@@ -172,6 +172,18 @@ export interface WorksheetDocument {
   blocks: Block[];
 }
 
+export interface LibraryBlock {
+  id: string;
+  title: string;
+  subject: string;
+  tags: string[];
+  block_type: BlockType;
+  block: Block;
+  source_worksheet_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Folder {
   id: string;
   name: string;

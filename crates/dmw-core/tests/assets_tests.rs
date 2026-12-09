@@ -7,7 +7,10 @@ use tempfile::tempdir;
 
 #[test]
 fn sanitize_and_validate_asset_paths() {
-    assert_eq!(sanitize_asset_stem("My Graph (v2).final"), "My_Graph_v2_final");
+    assert_eq!(
+        sanitize_asset_stem("My Graph (v2).final"),
+        "My_Graph_v2_final"
+    );
     assert_eq!(sanitize_asset_stem("   "), "diagram");
     assert!(validate_relative_asset_path("plot.svg").is_ok());
     assert!(validate_relative_asset_path("../secret.png").is_err());

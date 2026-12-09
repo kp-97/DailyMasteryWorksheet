@@ -28,8 +28,8 @@ pub fn import_diagram_asset_cmd(
 ) -> Result<ImportedAssetResponse, String> {
     let imported = import_local_asset(&worksheet_id, &PathBuf::from(&source_path))
         .map_err(|e| e.to_string())?;
-    let dest_path = resolve_worksheet_asset(&worksheet_id, &imported.filename)
-        .map_err(|e| e.to_string())?;
+    let dest_path =
+        resolve_worksheet_asset(&worksheet_id, &imported.filename).map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&dest_path).map_err(|e| e.to_string())?;
     let data_url = encode_data_url(&imported.mime_type, &bytes);
     Ok(ImportedAssetResponse {
@@ -75,10 +75,7 @@ pub fn read_diagram_asset_preview_cmd(
     if !path.is_file() {
         return Err(format!("Asset '{filename}' not found"));
     }
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("");
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let (_, mime_type) = classify_asset_extension(ext)
         .ok_or_else(|| format!("Unsupported image extension '.{ext}'"))?;
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;

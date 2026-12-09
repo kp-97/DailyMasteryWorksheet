@@ -233,3 +233,54 @@ fn nested_folders_cycle_prevention_and_promotion() {
     let s = summaries.iter().find(|x| x.id == ws.id).unwrap();
     assert_eq!(s.folder_id.as_deref(), Some(root.id.as_str()));
 }
+
+#[test]
+fn reusable_block_library_crud_and_fresh_id_insert() {
+    use dmw_core::storage::prepare_library_block_for_insert;
+
+    let dir = tempdir().unwrap();
+    let repo = WorksheetRepository::open(dir.path().join("test.db")).unwrap();
+
+    let q_block = Block::Question(QuestionBlock {
+        id: "q_01".to_string(),
+        prompt: "Differentiate $f(x) = \\sin(x^2)$.".to_string(),
+        parts: vec![],
+        difficulty: None,
+        points: Some(4),
+        workspace: None,
+        fillable: true,
+        page_break_before: false,
+        diagrams: vec![],
+    });
+
+    let saved = repo
+        .save_library_block(
+            "Chain Rule Sine",
+            "Calculus",
+            vec!["derivatives".to_string(), "chain-rule".to_string()],
+            q_block,
+            Some("ws_origin".to_string()),
+        )
+        .unwrap();
+    assert_eq!(saved.block_type, "question");
+    assert_eq!(saved.subject, "Calculus");
+
+    let filtered = repo
+        .list_library_blocks(Some("chain"), Some("Calculus"), Some("question"))
+        .unwrap();
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].id, saved.id);
+
+    let prepared = prepare_library_block_for_insert(
+        &saved,
+        "ws_target",
+        &["q_01".to_string(), "q_02".to_string()],
+    );
+    assert_eq!(prepared.id(), "q_03");
+
+    repo.delete_library_block(&saved.id).unwrap();
+    assert!(repo
+        .list_library_blocks(None, None, None)
+        .unwrap()
+        .is_empty());
+}

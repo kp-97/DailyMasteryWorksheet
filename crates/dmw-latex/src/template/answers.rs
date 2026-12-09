@@ -33,7 +33,7 @@ pub(super) fn render_answer_block(
             ));
         }
     }
-    out.push_str(&super::blocks::wrap_with_embedded_diagrams(
+    out.push_str(&super::diagrams::wrap_with_embedded_diagrams(
         &ans_body,
         &a.diagrams,
     ));
