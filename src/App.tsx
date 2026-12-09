@@ -14,10 +14,12 @@ import { UpdateBanner } from "./components/UpdateBanner";
 import { Sidebar } from "./components/Sidebar";
 import { BlockEditor } from "./components/BlockEditor";
 import { PreviewPane } from "./components/PreviewPane";
+import { PaneDivider } from "./components/PaneDivider";
 import { StudentView } from "./components/StudentView";
 import { ExportModal } from "./components/ExportModal";
 import { McpSetupModal } from "./components/McpSetupModal";
 import { SettingsModal } from "./components/SettingsModal";
+import { useEducatorPaneLayout } from "./hooks/useEducatorPaneLayout";
 import { getAppInfo, getMcpServerStatus } from "./lib/api";
 import { checkForNewRelease, type ReleaseInfo } from "./lib/releases";
 import { useWorksheetStore } from "./store/useWorksheetStore";
@@ -39,6 +41,7 @@ export default function App() {
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const [mcpEnabled, setMcpEnabled] = useState(true);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const paneLayout = useEducatorPaneLayout();
 
   const init = useWorksheetStore((s) => s.init);
   const pollForExternalUpdates = useWorksheetStore(
@@ -230,17 +233,45 @@ export default function App() {
         </div>
       )}
 
-      <main className="flex min-h-0 flex-1 overflow-hidden">
+      <main
+        ref={paneLayout.containerRef}
+        className="flex min-h-0 flex-1 overflow-hidden"
+      >
         {appMode === "student" ? (
           <StudentView />
         ) : (
           <>
             <Sidebar
+              width={paneLayout.sidebarWidth}
               onOpenMcpModal={() => setMcpModalOpen(true)}
               mcpEnabled={mcpEnabled}
             />
+            <PaneDivider
+              label="Resize worksheet navigator"
+              title="Drag to resize navigator · Double-click to reset"
+              valueNow={paneLayout.sidebarWidth}
+              valueMin={paneLayout.minSidebarWidth}
+              valueMax={paneLayout.maxSidebarWidth}
+              onDragStart={paneLayout.beginSidebarResize}
+              onDrag={paneLayout.dragSidebarResize}
+              onDragEnd={paneLayout.endResize}
+              onStep={paneLayout.stepSidebarWidth}
+              onReset={paneLayout.resetSidebarWidth}
+            />
             <BlockEditor />
-            <PreviewPane />
+            <PaneDivider
+              label="Resize preview pane"
+              title="Drag to resize preview · Double-click to reset"
+              valueNow={paneLayout.previewWidth}
+              valueMin={paneLayout.minPreviewWidth}
+              valueMax={paneLayout.maxPreviewWidth}
+              onDragStart={paneLayout.beginPreviewResize}
+              onDrag={paneLayout.dragPreviewResize}
+              onDragEnd={paneLayout.endResize}
+              onStep={paneLayout.stepPreviewWidth}
+              onReset={paneLayout.resetPreviewWidth}
+            />
+            <PreviewPane width={paneLayout.previewWidth} />
           </>
         )}
       </main>

@@ -25,9 +25,14 @@ import {
 interface SidebarProps {
   onOpenMcpModal: () => void;
   mcpEnabled?: boolean;
+  width?: number;
 }
 
-export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
+export function Sidebar({
+  onOpenMcpModal,
+  mcpEnabled = true,
+  width,
+}: SidebarProps) {
   const summaries = useWorksheetStore((s) => s.summaries);
   const folders = useWorksheetStore((s) => s.folders);
   const activeId = useWorksheetStore((s) => s.activeDoc?.id ?? null);
@@ -175,7 +180,10 @@ export function Sidebar({ onOpenMcpModal, mcpEnabled = true }: SidebarProps) {
     : null;
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-slate-200 bg-white">
+    <aside
+      style={width ? { width: `${width}px` } : undefined}
+      className={`flex h-full shrink-0 flex-col bg-white ${width ? "" : "w-64 border-r border-slate-200"}`}
+    >
       <SidebarFilters
         query={query}
         onQueryChange={setQuery}
