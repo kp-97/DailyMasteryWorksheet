@@ -143,7 +143,7 @@ export function BlockEditor() {
   return (
     <section
       onFocusCapture={handleFocusCapture}
-      className="flex h-full min-w-0 flex-1 flex-col overflow-hidden border-r border-slate-200 bg-slate-50/70"
+      className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-slate-50/70"
     >
       <div className="flex-1 overflow-y-auto p-4 sm:p-5">
         <div className="mx-auto max-w-3xl space-y-4">

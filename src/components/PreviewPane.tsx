@@ -32,7 +32,11 @@ function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
-export function PreviewPane() {
+interface PreviewPaneProps {
+  width?: number;
+}
+
+export function PreviewPane({ width }: PreviewPaneProps) {
   const exportMode = useWorksheetStore((s) => s.exportMode);
   const setExportMode = useWorksheetStore((s) => s.setExportMode);
   const preview = useWorksheetStore((s) => s.preview);
@@ -164,7 +168,12 @@ export function PreviewPane() {
   );
 
   return (
-    <section className="flex h-full w-[44%] min-w-[360px] max-w-[680px] shrink-0 flex-col bg-slate-100/80">
+    <section
+      style={width ? { width: `${width}px` } : undefined}
+      className={`flex h-full shrink-0 flex-col bg-slate-100/80 ${
+        width ? "" : "w-[44%] min-w-[360px] max-w-[680px]"
+      }`}
+    >
       {/* Mode tabs */}
       <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2">
         <div className="flex flex-wrap items-center gap-1">
