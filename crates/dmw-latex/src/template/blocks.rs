@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use dmw_core::schema::{
-    Alignment, AnswerBlock, Block, CalloutKind, DiagramKind, Difficulty, ExportMode,
+    Alignment, AnswerBlock, Block, CalloutKind, DiagramKind, Difficulty, ExportMode, LayoutPreset,
     WorksheetDocument, WorkspaceConfig, WorkspaceKind,
 };
 
@@ -38,6 +38,10 @@ pub(super) fn render_blocks(
 
     let mut body_latex = String::new();
     let appendix_latex = String::new();
+
+    let preset = doc.layout.preset;
+    let is_compact_drill = preset == LayoutPreset::CompactDrill;
+    let is_exam_sheet = preset == LayoutPreset::ExamSheet;
 
     let parts_on_new_line = match mode {
         ExportMode::AnswerKeyInline => doc.layout.answer_parts_new_line_educator,
@@ -187,9 +191,23 @@ pub(super) fn render_blocks(
                 if q.page_break_before {
                     body_latex.push_str("\\clearpage\n");
                 }
-                body_latex.push_str("\\needspace{5\\baselineskip}\n");
+                let q_needspace = if is_exam_sheet {
+                    "8\\baselineskip"
+                } else if is_compact_drill {
+                    "4\\baselineskip"
+                } else {
+                    "5\\baselineskip"
+                };
+                let q_vspace = if is_compact_drill {
+                    "2pt"
+                } else if is_exam_sheet {
+                    "8pt"
+                } else {
+                    "6pt"
+                };
+                body_latex.push_str(&format!("\\needspace{{{q_needspace}}}\n"));
                 body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", q.id));
-                body_latex.push_str("\\vspace{6pt}\n\\noindent");
+                body_latex.push_str(&format!("\\vspace{{{q_vspace}}}\n\\noindent"));
 
                 let mut badges = Vec::new();
                 if let Some(diff) = q.difficulty {
@@ -200,10 +218,23 @@ pub(super) fn render_blocks(
                     };
                     badges.push(dlabel.to_string());
                 }
-                if let Some(pts) = q.points {
-                    badges.push(format!("{pts} pts"));
+                if !is_exam_sheet {
+                    if let Some(pts) = q.points {
+                        badges.push(format!("{pts} pts"));
+                    }
                 }
-                let badge_tex = if badges.is_empty() {
+                let badge_tex = if is_exam_sheet {
+                    match (badges.is_empty(), q.points) {
+                        (_, Some(pts)) => format!(
+                            " \\hfill\\fbox{{\\scriptsize\\;\\underline{{\\hspace{{0.55cm}}}}\\;/\\;{pts} marks\\;}}"
+                        ),
+                        (false, None) => format!(
+                            " \\hfill{{\\footnotesize\\color{{dmwMuted}}[{}]}}",
+                            badges.join(" $\\cdot$ ")
+                        ),
+                        (true, None) => String::new(),
+                    }
+                } else if badges.is_empty() {
                     String::new()
                 } else {
                     format!(

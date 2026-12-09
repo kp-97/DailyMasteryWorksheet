@@ -379,3 +379,27 @@ fn page_break_before_omits_clearpage_when_false() {
     let inline_tex = render_worksheet_latex(&doc, ExportMode::AnswerKeyInline, None).unwrap();
     assert!(!inline_tex.contains("\\clearpage"));
 }
+
+#[test]
+fn layout_presets_render_distinct_compact_drill_and_exam_sheet_latex() {
+    use dmw_core::schema::LayoutPreset;
+
+    let mut compact_doc = sample_doc();
+    compact_doc.layout.preset = LayoutPreset::CompactDrill;
+    let compact_tex = render_worksheet_latex(&compact_doc, ExportMode::Student, None).unwrap();
+    assert!(compact_tex.contains("margin=13mm"));
+    assert!(compact_tex.contains("\\setlength{\\parskip}{ 3pt }"));
+    assert!(compact_tex.contains("\\setlist{itemsep=2pt,topsep=2pt,parsep=0pt}"));
+    assert!(compact_tex.contains("\\needspace{4\\baselineskip}"));
+
+    let mut exam_doc = sample_doc();
+    exam_doc.layout.preset = LayoutPreset::ExamSheet;
+    exam_doc.metadata.instructions = Some("No calculators permitted.".to_string());
+    let exam_tex = render_worksheet_latex(&exam_doc, ExportMode::Student, None).unwrap();
+    assert!(exam_tex.contains("TOTAL SCORE"));
+    assert!(exam_tex.contains("/ \\;3"));
+    assert!(exam_tex.contains("3 marks"));
+    assert!(exam_tex.contains("\\begin{dmwcalloutbox}{Exam Instructions}"));
+    assert!(exam_tex.contains("\\needspace{8\\baselineskip}"));
+    assert!(exam_tex.contains("\\clubpenalty=10000"));
+}

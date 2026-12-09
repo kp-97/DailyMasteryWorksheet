@@ -1,7 +1,9 @@
 mod answers;
 mod blocks;
 
-use dmw_core::schema::{Alignment, ExportMode, PaperSize, StudentHeaderField, WorksheetDocument};
+use dmw_core::schema::{
+    Alignment, Block, ExportMode, LayoutPreset, PaperSize, StudentHeaderField, WorksheetDocument,
+};
 use minijinja::{context, Environment};
 use thiserror::Error;
 
@@ -41,6 +43,26 @@ pub fn render_worksheet_latex(
             _ => "1E3A5F",
         }
     };
+
+    let preset = doc.layout.preset;
+    let is_compact_drill = preset == LayoutPreset::CompactDrill;
+    let is_exam_sheet = preset == LayoutPreset::ExamSheet;
+
+    let effective_margin_mm = match preset {
+        LayoutPreset::CleanMastery => doc.layout.margin_mm.max(12),
+        LayoutPreset::CompactDrill => doc.layout.margin_mm.clamp(11, 13),
+        LayoutPreset::ExamSheet => doc.layout.margin_mm.max(16),
+    };
+    let parskip_pt: u8 = if is_compact_drill { 3 } else { 6 };
+    let box_pad_v_pt: u8 = if is_compact_drill { 3 } else { 6 };
+    let total_points: u32 = doc
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Question(q) => q.points.map(u32::from),
+            _ => None,
+        })
+        .sum();
 
     let (body_latex, appendix_latex) =
         blocks::render_blocks(doc, mode, is_student_mode, enable_forms);
@@ -158,7 +180,12 @@ pub fn render_worksheet_latex(
     let rendered = tmpl.render(context! {
         font_size_pt => doc.layout.font_size_pt,
         paper_opt => paper_opt,
-        margin_mm => doc.layout.margin_mm.max(12),
+        margin_mm => effective_margin_mm,
+        parskip_pt => parskip_pt,
+        box_pad_v_pt => box_pad_v_pt,
+        is_compact_drill => is_compact_drill,
+        is_exam_sheet => is_exam_sheet,
+        total_points => total_points,
         accent_hex => accent_hex,
         header_left => header_left,
         header_center => header_center,
