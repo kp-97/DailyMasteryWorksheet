@@ -10,6 +10,8 @@ mod resources;
 #[cfg(test)]
 mod tests;
 mod tools;
+#[cfg(test)]
+mod workspace_tests;
 
 use std::io::{BufRead, Write};
 
@@ -121,9 +123,13 @@ impl McpServer {
                         }),
                     ));
                 }
+                let _ = self.repo.sync_workspace();
                 Some(self.handle_tools_call(id, req.params))
             }
-            "resources/list" => Some(self.handle_resources_list(id)),
+            "resources/list" => {
+                let _ = self.repo.sync_workspace();
+                Some(self.handle_resources_list(id))
+            }
             "resources/templates/list" => Some(JsonRpcResponse::ok(
                 id,
                 json!({
@@ -152,6 +158,7 @@ impl McpServer {
                         None,
                     ));
                 }
+                let _ = self.repo.sync_workspace();
                 Some(self.handle_resources_read(id, req.params))
             }
             "prompts/list" => Some(JsonRpcResponse::ok(

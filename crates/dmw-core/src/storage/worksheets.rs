@@ -1,18 +1,51 @@
+use std::path::PathBuf;
+
 use chrono::Utc;
 use rusqlite::{params, OptionalExtension};
 
 use crate::schema::{Block, LayoutConfig, WorksheetDocument, WorksheetMetadata, WorksheetSummary};
 
+use super::fs_helpers::{
+    choose_unique_stem, delete_companion_file_set, move_companion_file_set, rel_to_os_path,
+    resolve_folder_rel_path, slugify_worksheet_stem, write_dmw_json_file,
+};
 use super::{StorageError, StorageResult, WorksheetRepository};
 
 impl WorksheetRepository {
     pub fn create(&self, doc: &WorksheetDocument) -> StorageResult<WorksheetDocument> {
+        self.create_in_folder(doc, None)
+    }
+
+    pub fn create_in_folder(
+        &self,
+        doc: &WorksheetDocument,
+        folder_id: Option<&str>,
+    ) -> StorageResult<WorksheetDocument> {
         let conn = self.connect()?;
+        if let Some(fid) = folder_id {
+            let exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM folders WHERE id = ?1", params![fid], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+            if exists.is_none() {
+                return Err(StorageError::FolderNotFound(fid.to_string()));
+            }
+        }
+
+        let root = self.workspace_root();
+        let folder_rel = resolve_folder_rel_path(&conn, folder_id)?;
+        let desired_stem = slugify_worksheet_stem(&doc.metadata.title);
+        let stem =
+            choose_unique_stem(&conn, &root, folder_id, &folder_rel, &desired_stem, &doc.id)?;
+        let dir = rel_to_os_path(&root, &folder_rel);
+        let mtime = write_dmw_json_file(&dir, &stem, doc)?;
+
         let tags_json = serde_json::to_string(&doc.metadata.tags)?;
         let doc_json = serde_json::to_string(doc)?;
         conn.execute(
-            "INSERT INTO worksheets (id, title, subject, tags_json, revision, doc_json, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO worksheets (id, title, subject, tags_json, revision, doc_json, created_at, updated_at, folder_id, file_stem, file_mtime_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 doc.id,
                 doc.metadata.title,
@@ -22,9 +55,53 @@ impl WorksheetRepository {
                 doc_json,
                 doc.created_at.to_rfc3339(),
                 doc.updated_at.to_rfc3339(),
+                folder_id,
+                stem,
+                mtime,
             ],
         )?;
         Ok(doc.clone())
+    }
+
+    /// Returns the filesystem path for a companion file (`suffix` such as `".tex"`, `".pdf"`,
+    /// `"-educator.pdf"`, `"-answers.pdf"`, or `".dmw.json"`) in the worksheet's mounted folder.
+    pub fn worksheet_companion_path(&self, id: &str, suffix: &str) -> StorageResult<PathBuf> {
+        let conn = self.connect()?;
+        let row: Option<(Option<String>, Option<String>, String)> = conn
+            .query_row(
+                "SELECT folder_id, file_stem, title FROM worksheets WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((folder_id, file_stem_opt, title)) = row else {
+            return Err(StorageError::NotFound(id.to_string()));
+        };
+
+        let root = self.workspace_root();
+        let folder_rel = resolve_folder_rel_path(&conn, folder_id.as_deref())?;
+        let stem = match file_stem_opt {
+            Some(s) if !s.is_empty() => s,
+            _ => {
+                let desired = slugify_worksheet_stem(&title);
+                let chosen = choose_unique_stem(
+                    &conn,
+                    &root,
+                    folder_id.as_deref(),
+                    &folder_rel,
+                    &desired,
+                    id,
+                )?;
+                conn.execute(
+                    "UPDATE worksheets SET file_stem = ?1 WHERE id = ?2",
+                    params![chosen, id],
+                )?;
+                chosen
+            }
+        };
+        let dir = rel_to_os_path(&root, &folder_rel);
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir.join(format!("{stem}{suffix}")))
     }
 
     pub fn get(&self, id: &str) -> StorageResult<WorksheetDocument> {
@@ -111,26 +188,58 @@ impl WorksheetRepository {
 
     pub fn delete(&self, id: &str) -> StorageResult<()> {
         let conn = self.connect()?;
-        let affected = conn.execute("DELETE FROM worksheets WHERE id = ?1", params![id])?;
-        if affected == 0 {
+        let existing: Option<(Option<String>, Option<String>)> = conn
+            .query_row(
+                "SELECT folder_id, file_stem FROM worksheets WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((folder_id, file_stem)) = existing else {
             return Err(StorageError::NotFound(id.to_string()));
+        };
+
+        if let Some(stem) = file_stem.as_deref() {
+            if let Ok(folder_rel) = resolve_folder_rel_path(&conn, folder_id.as_deref()) {
+                let dir = rel_to_os_path(&self.workspace_root(), &folder_rel);
+                delete_companion_file_set(&dir, stem);
+            }
         }
+
+        conn.execute("DELETE FROM worksheets WHERE id = ?1", params![id])?;
         Ok(())
     }
 
     pub fn duplicate(&self, id: &str) -> StorageResult<WorksheetDocument> {
-        let mut doc = self.get(id)?;
+        let conn = self.connect()?;
+        let row: Option<(String, Option<String>)> = conn
+            .query_row(
+                "SELECT doc_json, folder_id FROM worksheets WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((doc_json, folder_id)) = row else {
+            return Err(StorageError::NotFound(id.to_string()));
+        };
+        drop(conn);
+
+        let mut doc: WorksheetDocument = serde_json::from_str(&doc_json)?;
         let now = Utc::now();
         doc.id = format!("ws_{}", uuid::Uuid::new_v4().simple());
         doc.revision = 1;
         doc.created_at = now;
         doc.updated_at = now;
-        doc.metadata.title = format!("{} (Copy)", doc.metadata.title);
-        self.create(&doc)
+        doc.metadata.title = if doc.metadata.title.trim().is_empty() {
+            "Copy".to_string()
+        } else {
+            format!("{} (Copy)", doc.metadata.title)
+        };
+        self.create_in_folder(&doc, folder_id.as_deref())
     }
 
     /// Atomically loads, mutates, checks `expected_revision` (if provided),
-    /// increments `revision`, and persists the worksheet.
+    /// increments `revision`, and persists the worksheet to SQLite and the mounted folder.
     pub fn mutate<F>(
         &self,
         id: &str,
@@ -143,15 +252,16 @@ impl WorksheetRepository {
         let mut conn = self.connect()?;
         let tx = conn.transaction()?;
 
-        let row: Option<(i64, String)> = tx
+        let row: Option<(i64, String, Option<String>, Option<String>)> = tx
             .query_row(
-                "SELECT revision, doc_json FROM worksheets WHERE id = ?1",
+                "SELECT revision, doc_json, folder_id, file_stem FROM worksheets WHERE id = ?1",
                 params![id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
 
-        let (current_rev, doc_json) = row.ok_or_else(|| StorageError::NotFound(id.to_string()))?;
+        let (current_rev, doc_json, folder_id, old_stem_opt) =
+            row.ok_or_else(|| StorageError::NotFound(id.to_string()))?;
 
         if let Some(expected) = expected_revision {
             if current_rev != expected {
@@ -163,18 +273,37 @@ impl WorksheetRepository {
         }
 
         let mut doc: WorksheetDocument = serde_json::from_str(&doc_json)?;
+        let old_title = doc.metadata.title.clone();
         mutator(&mut doc)?;
 
         doc.revision = current_rev + 1;
         doc.updated_at = Utc::now();
+
+        let root = self.workspace_root();
+        let folder_rel = resolve_folder_rel_path(&tx, folder_id.as_deref())?;
+        let dir = rel_to_os_path(&root, &folder_rel);
+        let new_stem = match (&old_stem_opt, old_title == doc.metadata.title) {
+            (Some(existing), true) if !existing.is_empty() => existing.clone(),
+            _ => {
+                let desired = slugify_worksheet_stem(&doc.metadata.title);
+                choose_unique_stem(&tx, &root, folder_id.as_deref(), &folder_rel, &desired, id)?
+            }
+        };
+
+        if let Some(old_stem) = old_stem_opt.as_deref() {
+            if old_stem != new_stem {
+                move_companion_file_set(&dir, old_stem, &dir, &new_stem)?;
+            }
+        }
+        let mtime = write_dmw_json_file(&dir, &new_stem, &doc)?;
 
         let tags_json = serde_json::to_string(&doc.metadata.tags)?;
         let updated_json = serde_json::to_string(&doc)?;
 
         tx.execute(
             "UPDATE worksheets
-             SET title = ?1, subject = ?2, tags_json = ?3, revision = ?4, doc_json = ?5, updated_at = ?6
-             WHERE id = ?7",
+             SET title = ?1, subject = ?2, tags_json = ?3, revision = ?4, doc_json = ?5, updated_at = ?6, file_stem = ?7, file_mtime_ms = ?8
+             WHERE id = ?9",
             params![
                 doc.metadata.title,
                 doc.metadata.subject,
@@ -182,6 +311,8 @@ impl WorksheetRepository {
                 doc.revision,
                 updated_json,
                 doc.updated_at.to_rfc3339(),
+                new_stem,
+                mtime,
                 doc.id,
             ],
         )?;

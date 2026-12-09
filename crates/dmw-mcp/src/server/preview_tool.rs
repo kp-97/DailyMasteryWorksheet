@@ -4,6 +4,7 @@ use base64::Engine as _;
 use dmw_latex::preview::render_pdf_preview;
 use dmw_latex::runner::compile_worksheet;
 use dmw_latex::telemetry::load_layout_telemetry_for_compile;
+use dmw_latex::workspace_files::sync_compiled_outputs;
 use serde_json::{json, Value};
 
 use super::args::{parse_args, storage_error_json, RenderWorksheetPreviewArgs};
@@ -26,6 +27,7 @@ impl McpServer {
         };
 
         let compile = compile_worksheet(&doc, args.mode, args.interactive_forms);
+        sync_compiled_outputs(&self.repo, &doc, args.mode, &compile);
         if !compile.ok {
             let payload = json!({
                 "ok": false,

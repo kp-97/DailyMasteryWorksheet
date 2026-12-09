@@ -4,6 +4,7 @@ use dmw_core::schema::{
     WorksheetDocument, WorksheetMetadata, WorksheetSummary, WorkspaceConfig, WorkspaceKind,
 };
 use dmw_core::storage::WorksheetRepository;
+use dmw_latex::workspace_files::sync_worksheet_tex;
 
 pub(crate) fn open_repo() -> Result<WorksheetRepository, String> {
     WorksheetRepository::open(default_db_path()).map_err(|e| e.to_string())
@@ -110,13 +111,17 @@ pub(crate) fn create_worksheet(
         None,
         blocks,
     );
-    repo.create(&doc).map_err(|e| e.to_string())
+    let created = repo.create(&doc).map_err(|e| e.to_string())?;
+    sync_worksheet_tex(&repo, &created);
+    Ok(created)
 }
 
 #[tauri::command]
 pub(crate) fn duplicate_worksheet(id: String) -> Result<WorksheetDocument, String> {
     let repo = open_repo()?;
-    repo.duplicate(&id).map_err(|e| e.to_string())
+    let copy = repo.duplicate(&id).map_err(|e| e.to_string())?;
+    sync_worksheet_tex(&repo, &copy);
+    Ok(copy)
 }
 
 #[tauri::command]
@@ -177,11 +182,14 @@ pub(crate) fn save_worksheet(doc: WorksheetDocument) -> Result<WorksheetDocument
         blocks,
         ..
     } = doc;
-    repo.mutate(&id, None, |existing| {
-        existing.metadata = metadata;
-        existing.layout = layout;
-        existing.blocks = blocks;
-        Ok(())
-    })
-    .map_err(|e| e.to_string())
+    let saved = repo
+        .mutate(&id, None, |existing| {
+            existing.metadata = metadata;
+            existing.layout = layout;
+            existing.blocks = blocks;
+            Ok(())
+        })
+        .map_err(|e| e.to_string())?;
+    sync_worksheet_tex(&repo, &saved);
+    Ok(saved)
 }

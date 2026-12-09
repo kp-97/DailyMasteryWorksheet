@@ -8,13 +8,16 @@ import {
   duplicateWorksheet,
   getEngineStatus,
   getWorksheet,
+  getWorkspaceInfo,
   importDmwJsonCmd,
   listFolders,
   listWorksheets,
+  mountWorkspaceCmd,
   moveFolder,
   moveWorksheetToFolder,
   renameFolder,
   saveWorksheet,
+  syncWorkspaceCmd,
 } from "../lib/api";
 import type {
   CompiledPreview,
@@ -23,6 +26,8 @@ import type {
   Folder,
   WorksheetDocument,
   WorksheetSummary,
+  WorkspaceInfo,
+  WorkspaceSyncReport,
 } from "../types/worksheet";
 
 interface WorksheetState {
@@ -36,11 +41,18 @@ interface WorksheetState {
   interactiveForms: boolean;
   preview: CompiledPreview | null;
   engineStatus: EngineStatus | null;
+  workspaceInfo: WorkspaceInfo | null;
+  syncingWorkspace: boolean;
   mcpSyncNotice: string | null;
   errorMessage: string | null;
 
   init: () => Promise<void>;
   refreshLibrary: () => Promise<void>;
+  syncWorkspaceNow: () => Promise<WorkspaceSyncReport | null>;
+  mountWorkspaceFolder: (
+    targetDir: string | null,
+    migrateExisting: boolean
+  ) => Promise<WorkspaceSyncReport | null>;
   selectWorksheet: (id: string) => Promise<void>;
   createNewWorksheet: (title?: string, subject?: string) => Promise<void>;
   importWorksheetFromPath: (sourcePath: string) => Promise<void>;
@@ -64,6 +76,9 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let compileSeq = 0;
 let isLocalSaving = false;
 
+const errMsg = (err: unknown, fallback: string) =>
+  err instanceof Error ? err.message : fallback;
+
 export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   summaries: [],
   folders: [],
@@ -75,18 +90,22 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   interactiveForms: true,
   preview: null,
   engineStatus: null,
+  workspaceInfo: null,
+  syncingWorkspace: false,
   mcpSyncNotice: null,
   errorMessage: null,
 
   init: async () => {
     set({ loadingLibrary: true, errorMessage: null });
     try {
-      const [engineStatus, summaries, folders] = await Promise.all([
+      await syncWorkspaceCmd().catch(() => null);
+      const [engineStatus, workspaceInfo, summaries, folders] = await Promise.all([
         getEngineStatus(),
+        getWorkspaceInfo(),
         listWorksheets(),
         listFolders(),
       ]);
-      set({ engineStatus, summaries, folders });
+      set({ engineStatus, workspaceInfo, summaries, folders });
 
       if (summaries.length > 0) {
         await get().selectWorksheet(summaries[0].id);
@@ -104,10 +123,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
         await get().recompileNow();
       }
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to initialize workspace.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to initialize workspace.") });
     } finally {
       set({ loadingLibrary: false });
     }
@@ -125,6 +141,50 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
     }
   },
 
+  syncWorkspaceNow: async () => {
+    set({ syncingWorkspace: true, errorMessage: null });
+    try {
+      const report = await syncWorkspaceCmd();
+      await get().pollForExternalUpdates();
+      const workspaceInfo = await getWorkspaceInfo();
+      set({ workspaceInfo });
+      return report;
+    } catch (err) {
+      set({ errorMessage: errMsg(err, "Failed to sync workspace folder.") });
+      return null;
+    } finally {
+      set({ syncingWorkspace: false });
+    }
+  },
+
+  mountWorkspaceFolder: async (targetDir, migrateExisting) => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    set({ syncingWorkspace: true, loadingLibrary: true, errorMessage: null });
+    try {
+      const report = await mountWorkspaceCmd(targetDir, migrateExisting);
+      const [workspaceInfo, summaries, folders] = await Promise.all([
+        getWorkspaceInfo(),
+        listWorksheets(),
+        listFolders(),
+      ]);
+      set({ workspaceInfo, summaries, folders, mcpSyncNotice: null });
+      if (summaries.length > 0) {
+        await get().selectWorksheet(summaries[0].id);
+      } else {
+        set({ activeDoc: null, preview: null });
+      }
+      return report;
+    } catch (err) {
+      set({ errorMessage: errMsg(err, "Failed to mount workspace folder.") });
+      return null;
+    } finally {
+      set({ syncingWorkspace: false, loadingLibrary: false });
+    }
+  },
+
   selectWorksheet: async (id: string) => {
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -139,10 +199,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       });
       await get().recompileNow();
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : `Failed to open worksheet ${id}.`,
-      });
+      set({ errorMessage: errMsg(err, `Failed to open worksheet ${id}.`) });
     }
   },
 
@@ -163,10 +220,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       });
       await get().recompileNow();
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to create worksheet.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to create worksheet.") });
     }
   },
 
@@ -186,10 +240,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       });
       await get().recompileNow();
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to import worksheet.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to import worksheet.") });
     }
   },
 
@@ -205,10 +256,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       });
       await get().recompileNow();
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to duplicate worksheet.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to duplicate worksheet.") });
     }
   },
 
@@ -227,10 +275,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
         }
       }
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to delete worksheet.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to delete worksheet.") });
     }
   },
 
@@ -242,10 +287,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       set({ folders });
       return created;
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to create folder.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to create folder.") });
       return null;
     }
   },
@@ -257,10 +299,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       const folders = await listFolders();
       set({ folders });
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to rename folder.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to rename folder.") });
     }
   },
 
@@ -271,10 +310,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       const folders = await listFolders();
       set({ folders });
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to move folder.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to move folder.") });
     }
   },
 
@@ -288,10 +324,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       ]);
       set({ folders, summaries });
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to delete folder.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to delete folder.") });
     }
   },
 
@@ -302,10 +335,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       const summaries = await listWorksheets();
       set({ summaries });
     } catch (err) {
-      set({
-        errorMessage:
-          err instanceof Error ? err.message : "Failed to move worksheet.",
-      });
+      set({ errorMessage: errMsg(err, "Failed to move worksheet.") });
     }
   },
 
@@ -405,6 +435,7 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
   pollForExternalUpdates: async () => {
     if (isLocalSaving || saveTimer !== null) return;
     try {
+      const report = await syncWorkspaceCmd().catch(() => null);
       const [summaries, folders] = await Promise.all([
         listWorksheets(),
         listFolders(),
@@ -412,14 +443,29 @@ export const useWorksheetStore = create<WorksheetState>((set, get) => ({
       const { activeDoc } = get();
       set({ summaries, folders });
 
-      if (!activeDoc) return;
+      if (!activeDoc) {
+        if (summaries.length > 0 && report && report.added_worksheets > 0) {
+          await get().selectWorksheet(summaries[0].id);
+        }
+        return;
+      }
       const matching = summaries.find((s) => s.id === activeDoc.id);
-      if (matching && matching.revision > activeDoc.revision) {
+      if (!matching) {
+        if (summaries.length > 0) {
+          await get().selectWorksheet(summaries[0].id);
+        } else {
+          set({ activeDoc: null, preview: null });
+        }
+        return;
+      }
+      if (matching.revision > activeDoc.revision) {
         const fresh = await getWorksheet(activeDoc.id);
+        const fromFs =
+          report && (report.updated_worksheets > 0 || report.moved_worksheets > 0);
         set({
           activeDoc: fresh,
           interactiveForms: fresh.layout.interactive_forms,
-          mcpSyncNotice: "Updated by MCP agent",
+          mcpSyncNotice: fromFs ? "Synced from workspace folder" : "Updated by MCP agent",
         });
         await get().recompileNow();
       }

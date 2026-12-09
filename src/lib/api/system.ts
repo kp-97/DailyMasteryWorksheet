@@ -23,6 +23,8 @@ export async function getAppInfo(): Promise<AppInfo> {
 let mockSettings: AppSettings = {
   engine_preference: "auto",
   custom_engine_path: null,
+  mcp_enabled: true,
+  workspace_dir: null,
 };
 
 export async function getEngineStatus(): Promise<EngineStatus> {
@@ -64,6 +66,8 @@ export async function saveAppSettings(
   mockSettings = {
     engine_preference: settings.engine_preference,
     custom_engine_path: settings.custom_engine_path?.trim() || null,
+    mcp_enabled: settings.mcp_enabled ?? true,
+    workspace_dir: settings.workspace_dir?.trim() || null,
   };
   return getEngineStatus();
 }
