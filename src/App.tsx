@@ -24,7 +24,8 @@ import { getAppInfo, getMcpServerStatus } from "./lib/api";
 import { checkForNewRelease, type ReleaseInfo } from "./lib/releases";
 import { useWorksheetStore } from "./store/useWorksheetStore";
 
-const FALLBACK_VERSION = "0.2.1";
+const FALLBACK_VERSION = "0.2.2";
+const IS_DEV = import.meta.env.DEV;
 
 type AppMode = "educator" | "student";
 
@@ -82,12 +83,14 @@ export default function App() {
       }
       if (active) {
         void init();
-      void getMcpServerStatus()
-        .then((srv) => {
-          if (active) setMcpEnabled(srv.mcp_enabled);
-        })
-        .catch(() => {});
-        void runUpdateCheck(version, false);
+        void getMcpServerStatus()
+          .then((srv) => {
+            if (active) setMcpEnabled(srv.mcp_enabled);
+          })
+          .catch(() => {});
+        if (!IS_DEV) {
+          void runUpdateCheck(version, false);
+        }
       }
     }
     void bootstrap();
@@ -123,6 +126,14 @@ export default function App() {
               DailyMasteryWorksheet
             </h1>
             <span className="text-[11px] text-slate-400">v{appVersion}</span>
+            {IS_DEV && (
+              <span
+                title="Running local development build"
+                className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 ring-1 ring-amber-200"
+              >
+                dev
+              </span>
+            )}
           </div>
 
           {appMode === "educator" && activeDoc && (
