@@ -1,7 +1,9 @@
 //! Deterministic LaTeX generation, AcroForm styling, and PDF compilation runner.
 
 pub mod escape;
+pub mod preview;
 pub mod runner;
+pub mod telemetry;
 pub mod template;
 
 /// Returns the crate version.

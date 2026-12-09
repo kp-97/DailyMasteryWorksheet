@@ -149,7 +149,8 @@ fn render_prompt(
                     - Logical `section` blocks grouping warm-up, core practice, and mastery check items.\n\
                     - {question_count} `question` blocks using valid LaTeX math delimiters (`$...$` for inline math, `$$...$$` for display math) and clear point values.\n\
                     - Matching `answer` blocks referencing each question's `question_id`, with concise `steps` and a clear `final_answer`.\n\
-                 3. Call `validate_worksheet` and fix any diagnostics until `valid` is true."
+                 3. Call `validate_worksheet` and fix any diagnostics until `valid` is true.\n\
+                 4. Call `render_worksheet_preview` (in `student` and/or `answer_key_inline` mode) to visually inspect the rendered pages and layout telemetry (`overflow_warnings`, `block_pages`, `bottom_whitespace_pct`). Fix any margin overflows, awkward page splits, or orphan trailing pages (e.g., via `page_break_before` or workspace heights) and re-verify."
             );
 
             Ok((
@@ -175,7 +176,8 @@ fn render_prompt(
                     - A brief conceptual overview (`section` + instructional notes/formulas using valid LaTeX math delimiters `$...$` / `$$...$$`).\n\
                     - 2-3 fully worked examples showing step-by-step reasoning and highlighting common pitfalls.\n\
                     - 3-4 guided \"Try It Yourself\" `question` blocks paired with matching `answer` blocks (`question_id`, `steps`, `final_answer`).\n\
-                 3. Call `validate_worksheet` and resolve any diagnostics until `valid` is true."
+                 3. Call `validate_worksheet` and resolve any diagnostics until `valid` is true.\n\
+                 4. Call `render_worksheet_preview` (in `student` and/or `answer_key_inline` mode) to visually inspect the rendered pages and layout telemetry (`overflow_warnings`, `block_pages`, `bottom_whitespace_pct`). Fix any margin overflows, awkward page splits, or orphan trailing pages and re-verify."
             );
 
             Ok((
@@ -203,7 +205,8 @@ fn render_prompt(
                     - Organize into `section` blocks (e.g., Concept Check, Core Problem Solving, Synthesis & Application).\n\
                     - Assign realistic `points` to every `question` block so the total reflects the {duration} scope.\n\
                     - Include complete `answer` blocks linked via `question_id` with rubric-ready `steps` and `final_answer` using valid LaTeX math (`$...$` / `$$...$$`).\n\
-                 3. Call `validate_worksheet` and resolve any diagnostics until `valid` is true."
+                 3. Call `validate_worksheet` and resolve any diagnostics until `valid` is true.\n\
+                 4. Call `render_worksheet_preview` (in `student` and/or `answer_key_inline` mode) to visually inspect the rendered pages and layout telemetry (`overflow_warnings`, `block_pages`, `bottom_whitespace_pct`). Fix any margin overflows, awkward page splits, or orphan trailing pages and re-verify."
             );
 
             Ok((

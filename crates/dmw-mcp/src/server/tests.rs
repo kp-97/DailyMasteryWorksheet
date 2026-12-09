@@ -77,11 +77,12 @@ fn mcp_end_to_end_workflow() {
         json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }),
     );
     let tools = list_resp["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 12);
+    assert_eq!(tools.len(), 13);
     let tool_names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert!(tool_names.contains(&"create_worksheet"));
     assert!(tool_names.contains(&"add_blocks_batch"));
     assert!(tool_names.contains(&"validate_worksheet"));
+    assert!(tool_names.contains(&"render_worksheet_preview"));
     assert!(tool_names.contains(&"export_worksheet"));
 
     // 3. create_worksheet

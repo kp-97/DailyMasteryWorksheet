@@ -1,6 +1,9 @@
 //! JSON-RPC 2.0 Model Context Protocol (MCP) server over stdio.
 
 mod args;
+#[cfg(test)]
+mod preview_tests;
+mod preview_tool;
 mod prompts;
 mod protocol;
 mod resources;

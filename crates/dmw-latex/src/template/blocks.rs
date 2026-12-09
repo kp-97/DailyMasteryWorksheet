@@ -83,6 +83,7 @@ pub(super) fn render_blocks(
                     body_latex.push_str("\\clearpage\n");
                 }
                 body_latex.push_str("\\needspace{4\\baselineskip}\n");
+                body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", s.id));
                 body_latex.push_str(&format!(
                     "\\section*{{{}}}\n",
                     escape_latex_math_aware(&s.title)
@@ -95,6 +96,7 @@ pub(super) fn render_blocks(
                         ));
                     }
                 }
+                body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", s.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", s.id));
             }
             Block::Definition(d) => {
@@ -105,6 +107,7 @@ pub(super) fn render_blocks(
                 if d.page_break_before {
                     body_latex.push_str("\\clearpage\n");
                 }
+                body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", d.id));
                 body_latex.push_str(&format!(
                     "\\begin{{dmwdefbox}}{{Definition: {}}}\n",
                     escape_latex_math_aware(&d.term)
@@ -133,6 +136,7 @@ pub(super) fn render_blocks(
                     body_latex.push_str("\\end{itemize}\n");
                 }
                 body_latex.push_str("\\end{dmwdefbox}\n");
+                body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", d.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", d.id));
             }
             Block::Explanation(e) => {
@@ -144,6 +148,7 @@ pub(super) fn render_blocks(
                     body_latex.push_str("\\clearpage\n");
                 }
                 body_latex.push_str("\\needspace{4\\baselineskip}\n");
+                body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", e.id));
                 body_latex.push_str(&format!(
                     "\\subsection*{{{}}}\n",
                     escape_latex_math_aware(&e.title)
@@ -170,6 +175,7 @@ pub(super) fn render_blocks(
                         escape_latex_math_aware(&c.text)
                     ));
                 }
+                body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", e.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", e.id));
             }
             Block::Question(q) => {
@@ -182,6 +188,7 @@ pub(super) fn render_blocks(
                     body_latex.push_str("\\clearpage\n");
                 }
                 body_latex.push_str("\\needspace{5\\baselineskip}\n");
+                body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", q.id));
                 body_latex.push_str("\\vspace{6pt}\n\\noindent");
 
                 let mut badges = Vec::new();
@@ -238,6 +245,7 @@ pub(super) fn render_blocks(
                     ));
                 }
 
+                body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", q.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", q.id));
 
                 // Render linked answers inline when in AnswerKeyInline mode
@@ -273,6 +281,7 @@ pub(super) fn render_blocks(
                 if dg.page_break_before {
                     body_latex.push_str("\\clearpage\n");
                 }
+                body_latex.push_str(&format!("\\dmwblockmarker{{START}}{{{}}}\n", dg.id));
                 let align_begin = match dg.alignment {
                     Alignment::Center => "\\begin{center}",
                     Alignment::Left => "\\begin{flushleft}",
@@ -307,6 +316,7 @@ pub(super) fn render_blocks(
                 }
                 body_latex.push_str(align_end);
                 body_latex.push('\n');
+                body_latex.push_str(&format!("\\dmwblockmarker{{END}}{{{}}}\n", dg.id));
                 body_latex.push_str(&format!("% @dmw:block_end id={}\n", dg.id));
             }
         }

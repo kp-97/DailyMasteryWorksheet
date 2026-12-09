@@ -133,6 +133,38 @@ fn e2e_compiles_fillable_student_pdf_and_static_answer_key_when_tectonic_availab
         answer_key.acroform_field_count, 0,
         "Answer Key PDF must not contain fillable form fields"
     );
+
+    // Verify pure-Rust PDF->PNG preview rendering and layout telemetry
+    let student_pdf = std::path::Path::new(student.pdf_path.as_deref().unwrap());
+    let rendered = crate::preview::render_pdf_preview(student_pdf, None, Some(120))
+        .expect("hayro PDF preview rendering failed");
+    assert_eq!(rendered.total_pages, student.page_count.unwrap_or(0));
+    assert!(!rendered.pages.is_empty());
+    let first = &rendered.pages[0];
+    assert!(first.png_bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert!(first.metrics.width_px > 100 && first.metrics.height_px > 100);
+    assert!(
+        first.metrics.ink_coverage_pct > 0.5,
+        "Expected visible ink on rendered page, got {}%",
+        first.metrics.ink_coverage_pct
+    );
+    assert!(
+        (0.0..=100.0).contains(&first.metrics.bottom_whitespace_pct),
+        "Invalid bottom_whitespace_pct: {}",
+        first.metrics.bottom_whitespace_pct
+    );
+
+    let telemetry = crate::telemetry::load_layout_telemetry_for_compile(&student);
+    assert!(
+        telemetry.block_pages.iter().any(|b| b.block_id == "q_01" && b.start_page >= 1),
+        "Expected block_pages telemetry for q_01, got: {:?}",
+        telemetry.block_pages
+    );
+    assert!(
+        telemetry.block_pages.iter().any(|b| b.block_id == "diag_01" && b.start_page >= 1),
+        "Expected block_pages telemetry for diag_01, got: {:?}",
+        telemetry.block_pages
+    );
 }
 
 #[test]

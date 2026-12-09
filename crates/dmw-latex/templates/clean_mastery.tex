@@ -82,6 +82,8 @@
   coltitle=dmwMuted,
   attach title to upper={\par\vspace{2pt}}
 }
+
+\newcommand{\dmwblockmarker}[2]{\write16{DMW_BLOCK_#1:\detokenize{#2}:\thepage}}
 {% endraw %}
 
 \begin{document}

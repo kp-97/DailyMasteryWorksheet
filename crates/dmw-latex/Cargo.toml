@@ -13,3 +13,4 @@ sha2.workspace = true
 tempfile.workspace = true
 regex.workspace = true
 lopdf.workspace = true
+hayro.workspace = true
