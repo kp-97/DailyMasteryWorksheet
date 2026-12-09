@@ -243,7 +243,7 @@ export function StudentPdfCanvas() {
           <div className="flex justify-center">
             <canvas
               ref={canvasRef}
-              className="rounded-md border border-slate-300 bg-white shadow-md"
+              className="pdf-paper-surface rounded-md border border-slate-300 bg-white shadow-md"
             />
           </div>
         ) : (

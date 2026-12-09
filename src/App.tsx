@@ -5,9 +5,11 @@ import {
   CheckCircle2,
   Download,
   GraduationCap,
+  Moon,
   PenTool,
   RefreshCw,
   Settings,
+  Sun,
   X,
 } from "lucide-react";
 import { UpdateBanner } from "./components/UpdateBanner";
@@ -22,6 +24,13 @@ import { SettingsModal } from "./components/SettingsModal";
 import { useEducatorPaneLayout } from "./hooks/useEducatorPaneLayout";
 import { getAppInfo, getMcpServerStatus } from "./lib/api";
 import { checkForNewRelease, type ReleaseInfo } from "./lib/releases";
+import {
+  applyThemeToDocument,
+  resolveInitialTheme,
+  saveTheme,
+  toggleTheme,
+  type UiTheme,
+} from "./lib/theme";
 import { useWorksheetStore } from "./store/useWorksheetStore";
 
 const FALLBACK_VERSION = "0.2.2";
@@ -42,7 +51,20 @@ export default function App() {
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
   const [mcpEnabled, setMcpEnabled] = useState(true);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [theme, setTheme] = useState<UiTheme>(() => resolveInitialTheme());
   const paneLayout = useEducatorPaneLayout();
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => {
+      const next = toggleTheme(prev);
+      saveTheme(next);
+      return next;
+    });
+  };
 
   const init = useWorksheetStore((s) => s.init);
   const pollForExternalUpdates = useWorksheetStore(
@@ -212,6 +234,25 @@ export default function App() {
             <span className="hidden sm:inline">
               {checkingUpdate ? "Checking..." : "Updates"}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleTheme}
+            aria-label={
+              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
+            }
+            aria-pressed={theme === "dark"}
+            title={
+              theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"
+            }
+            className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+          >
+            {theme === "dark" ? (
+              <Sun className="h-3.5 w-3.5" />
+            ) : (
+              <Moon className="h-3.5 w-3.5" />
+            )}
           </button>
 
           <button

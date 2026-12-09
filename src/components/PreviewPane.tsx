@@ -326,7 +326,7 @@ export function PreviewPane({ width }: PreviewPaneProps) {
       {/* Main Preview Body */}
       <div className="flex-1 overflow-auto p-4">
         {activeTab === "tex" ? (
-          <pre className="min-h-full overflow-x-auto rounded-lg border border-slate-200 bg-slate-900 p-4 font-mono text-[11px] leading-relaxed text-slate-100">
+          <pre className="tex-code-surface min-h-full overflow-x-auto rounded-lg border border-slate-200 bg-slate-900 p-4 font-mono text-[11px] leading-relaxed text-slate-100">
             {compileResult?.tex_source || "% No LaTeX output generated yet."}
           </pre>
         ) : renderError ? (
@@ -337,7 +337,7 @@ export function PreviewPane({ width }: PreviewPaneProps) {
           <div className="flex justify-center">
             <canvas
               ref={canvasRef}
-              className="rounded border border-slate-300 bg-white shadow-md"
+              className="pdf-paper-surface rounded border border-slate-300 bg-white shadow-md"
             />
           </div>
         ) : (
