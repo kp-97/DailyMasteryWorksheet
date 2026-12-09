@@ -331,9 +331,11 @@ pub(super) fn render_blocks(
                         body_latex.push('\n');
                     }
                     DiagramKind::Image | DiagramKind::Svg => {
+                        let staged = crate::assets::diagram_staged_filename(dg.kind, &dg.source)
+                            .unwrap_or_else(|| dg.source.clone());
                         body_latex.push_str(&format!(
                             "\\includegraphics[width={:.2}\\linewidth]{{{}}}\n",
-                            dg.width_fraction, dg.source
+                            dg.width_fraction, staged
                         ));
                     }
                 }

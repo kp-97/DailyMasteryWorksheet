@@ -1,5 +1,6 @@
 //! Deterministic LaTeX generation, AcroForm styling, and PDF compilation runner.
 
+pub mod assets;
 pub mod escape;
 pub mod preview;
 pub mod runner;

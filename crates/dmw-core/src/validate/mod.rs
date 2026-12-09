@@ -256,9 +256,26 @@ pub fn validate_worksheet(doc: &WorksheetDocument) -> Vec<Diagnostic> {
                             &mut diagnostics,
                         );
                     }
-                    DiagramKind::Image | DiagramKind::Svg => {
+                    DiagramKind::Svg => {
+                        if !crate::assets::is_inline_svg(&dg.source)
+                            && (dg.source.contains("..")
+                                || dg.source.starts_with('/')
+                                || dg.source.starts_with('\\')
+                                || dg.source.contains(":\\"))
+                        {
+                            diagnostics.push(Diagnostic {
+                                block_id: bid.clone(),
+                                severity: DiagnosticSeverity::Error,
+                                message: "Diagram asset path must be relative and cannot contain '..'.".to_string(),
+                                tex_line: None,
+                                hint: Some("Store assets inside the worksheet asset folder and reference by filename, or provide inline <svg> markup.".to_string()),
+                            });
+                        }
+                    }
+                    DiagramKind::Image => {
                         if dg.source.contains("..")
                             || dg.source.starts_with('/')
+                            || dg.source.starts_with('\\')
                             || dg.source.contains(":\\")
                         {
                             diagnostics.push(Diagnostic {

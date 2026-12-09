@@ -205,6 +205,7 @@ export function BlockEditor() {
                 return (
                   <BlockCard
                     key={`${block.id}-${index}`}
+                    worksheetId={activeDoc.id}
                     block={block}
                     index={index}
                     totalBlocks={activeDoc.blocks.length}

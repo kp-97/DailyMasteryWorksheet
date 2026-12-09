@@ -25,9 +25,13 @@ pub(super) fn clear_build_cache_in(dir: &Path) -> Result<usize, std::io::Error> 
     Ok(cleared)
 }
 
-pub(super) fn compute_content_hash(tex_source: &str) -> String {
+pub(super) fn compute_content_hash(tex_source: &str, assets_fingerprint: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(tex_source.as_bytes());
+    if !assets_fingerprint.is_empty() {
+        hasher.update(b"\n--assets--\n");
+        hasher.update(assets_fingerprint.as_bytes());
+    }
     let digest = hasher.finalize();
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }

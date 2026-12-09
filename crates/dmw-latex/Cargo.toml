@@ -14,3 +14,4 @@ tempfile.workspace = true
 regex.workspace = true
 lopdf.workspace = true
 hayro.workspace = true
+svg2pdf.workspace = true

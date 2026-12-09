@@ -20,6 +20,7 @@ import { QuestionForm } from "./forms/QuestionForm";
 import { SectionForm } from "./forms/SectionForm";
 
 export interface BlockCardProps {
+  worksheetId: string;
   block: Block;
   index: number;
   totalBlocks: number;
@@ -40,6 +41,7 @@ export interface BlockCardProps {
 }
 
 export function BlockCard({
+  worksheetId,
   block,
   index,
   totalBlocks,
@@ -275,7 +277,11 @@ export function BlockCard({
               />
             )}
             {block.type === "diagram" && (
-              <DiagramForm block={block} onChange={onUpdate} />
+              <DiagramForm
+                worksheetId={worksheetId}
+                block={block}
+                onChange={onUpdate}
+              />
             )}
           </div>
         )}

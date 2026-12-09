@@ -1,5 +1,6 @@
 //! Core domain models, validation, and SQLite WAL storage for DailyMasteryWorksheet.
 
+pub mod assets;
 pub mod paths;
 pub mod schema;
 pub mod settings;

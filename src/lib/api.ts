@@ -1,4 +1,10 @@
 export {
+  importDiagramAsset,
+  readDiagramAssetPreview,
+  saveDiagramAssetBytes,
+  type ImportedAssetResponse,
+} from "./api/assets";
+export {
   compileWorksheetCmd,
   exportBothPdfsCmd,
   exportWorksheetCmd,
